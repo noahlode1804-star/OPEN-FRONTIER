@@ -1,11 +1,31 @@
 
 const { app, BrowserWindow, dialog } = require("electron");
 const path = require("path");
+const fs = require("fs");
 const { autoUpdater } = require("electron-updater");
 
 let mainWindow;
 let updateDialogOpen = false;
 let checkingForUpdates = false;
+
+// Eigen cachemap voor NOAH GAME.
+const cachePath = path.join(app.getPath("userData"), "Cache");
+
+try {
+    fs.mkdirSync(cachePath, { recursive: true });
+
+    app.commandLine.appendSwitch(
+        "disk-cache-dir",
+        cachePath
+    );
+
+    app.commandLine.appendSwitch(
+        "gpu-cache-dir",
+        path.join(cachePath, "GPUCache")
+    );
+} catch (error) {
+    console.error("Cachemap kon niet worden aangemaakt:", error);
+}
 
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
@@ -115,9 +135,7 @@ autoUpdater.on("update-not-available", (info) => {
 });
 
 autoUpdater.on("download-progress", (progress) => {
-    console.log(
-        `Update downloaden: ${Math.round(progress.percent)}%`
-    );
+    console.log(`Update downloaden: ${Math.round(progress.percent)}%`);
 });
 
 autoUpdater.on("update-downloaded", async (info) => {
@@ -149,11 +167,9 @@ app.whenReady().then(() => {
     console.log("NOAH GAME gestart.");
     console.log("Versie:", app.getVersion());
     console.log("Is packaged:", app.isPackaged);
+    console.log("Cachemap:", cachePath);
 
-    // Eerste updatecontrole na 8 seconden.
     setTimeout(checkForUpdates, 8000);
-
-    // Daarna iedere vier uur.
     setInterval(checkForUpdates, 4 * 60 * 60 * 1000);
 });
 

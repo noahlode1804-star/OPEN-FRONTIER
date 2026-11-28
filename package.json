@@ -25,6 +25,7 @@
       "tab.cjs",
       "index.html",
       "scripts/**/*",
+      "skins/**/*",
       "styles/**/*",
       "models/**/*",
       "textures/**/*",

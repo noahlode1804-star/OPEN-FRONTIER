@@ -1,10 +1,9 @@
 
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
 
-export function createWeapon(camera) {
+function buildWeapon() {
     const weapon = new THREE.Group();
 
-    // MATERIALS
     const slideMaterial = new THREE.MeshStandardMaterial({
         color: 0x343d49,
         metalness: 0.88,
@@ -60,10 +59,8 @@ export function createWeapon(camera) {
 
     const gripTexture = new THREE.CanvasTexture(gripCanvas);
     gripTexture.colorSpace = THREE.SRGBColorSpace;
-
     gripMaterial.map = gripTexture;
 
-    // MESH HELPERS
     function addBox(name, size, position, material, rotation = [0, 0, 0]) {
         const mesh = new THREE.Mesh(
             new THREE.BoxGeometry(...size),
@@ -103,7 +100,6 @@ export function createWeapon(camera) {
         slideMaterial
     );
 
-    // SLIDE TOP
     addBox(
         'Slide_Top',
         [0.18, 0.025, 0.48],
@@ -111,7 +107,6 @@ export function createWeapon(camera) {
         darkMetal
     );
 
-    // LOWER FRAME
     addBox(
         'Pistol_Frame',
         [0.23, 0.085, 0.49],
@@ -119,7 +114,7 @@ export function createWeapon(camera) {
         frameMaterial
     );
 
-    // FRONT BARREL
+    // BARREL
     addCylinder(
         'Inner_Barrel',
         0.037,
@@ -144,7 +139,6 @@ export function createWeapon(camera) {
         metalHighlight
     );
 
-    // MUZZLE OPENING
     const muzzleOpening = new THREE.Mesh(
         new THREE.CircleGeometry(0.034, 24),
         darkMetal
@@ -153,7 +147,7 @@ export function createWeapon(camera) {
     muzzleOpening.position.set(0.32, -0.23, -1.119);
     weapon.add(muzzleOpening);
 
-    // ANGLED GRIP
+    // GRIP
     addBox(
         'Grip_Main',
         [0.17, 0.30, 0.19],
@@ -170,12 +164,11 @@ export function createWeapon(camera) {
         [-0.22, 0, 0]
     );
 
-    // GRIP SIDE PANELS
     for (const side of [-1, 1]) {
         addBox(
             'Grip_Side_Panel',
             [0.012, 0.22, 0.13],
-            [0.408 * (side === 1 ? 1 : 0) + (side === -1 ? 0.232 : 0.408), -0.51, -0.47],
+            [side === -1 ? 0.232 : 0.408, -0.51, -0.47],
             frameMaterial,
             [-0.22, 0, 0]
         );
@@ -199,7 +192,6 @@ export function createWeapon(camera) {
             accentMaterial
         );
 
-        // Slide grooves
         for (let i = 0; i < 6; i++) {
             addBox(
                 'Slide_Groove',
@@ -209,7 +201,6 @@ export function createWeapon(camera) {
             );
         }
 
-        // Small screws
         for (let i = 0; i < 3; i++) {
             const screw = new THREE.Mesh(
                 new THREE.CylinderGeometry(0.009, 0.009, 0.008, 12),
@@ -227,7 +218,7 @@ export function createWeapon(camera) {
         }
     }
 
-    // FRONT AND REAR SIGHTS
+    // SIGHTS
     addBox(
         'Front_Sight',
         [0.045, 0.035, 0.045],
@@ -258,7 +249,6 @@ export function createWeapon(camera) {
         [0.25, 0, 0]
     );
 
-    // TRIGGER GUARD
     const triggerGuard = new THREE.Mesh(
         new THREE.TorusGeometry(0.057, 0.009, 8, 24),
         darkMetal
@@ -267,12 +257,10 @@ export function createWeapon(camera) {
     triggerGuard.position.set(0.32, -0.405, -0.55);
     weapon.add(triggerGuard);
 
-    // SMALL BLUE STATUS LIGHT
+    // STATUS LIGHT
     const statusLight = new THREE.Mesh(
         new THREE.SphereGeometry(0.018, 12, 12),
-        new THREE.MeshBasicMaterial({
-            color: 0x35d9ff
-        })
+        new THREE.MeshBasicMaterial({ color: 0x35d9ff })
     );
 
     statusLight.position.set(0.32, -0.16, -0.72);
@@ -283,18 +271,14 @@ export function createWeapon(camera) {
 
     const flashCore = new THREE.Mesh(
         new THREE.SphereGeometry(0.075, 16, 12),
-        new THREE.MeshBasicMaterial({
-            color: 0xffc34e
-        })
+        new THREE.MeshBasicMaterial({ color: 0xffc34e })
     );
 
     flash.add(flashCore);
 
     const flashCone = new THREE.Mesh(
         new THREE.ConeGeometry(0.065, 0.25, 16),
-        new THREE.MeshBasicMaterial({
-            color: 0xffe4a0
-        })
+        new THREE.MeshBasicMaterial({ color: 0xffe4a0 })
     );
 
     flashCone.rotation.x = -Math.PI / 2;
@@ -308,24 +292,29 @@ export function createWeapon(camera) {
     flash.visible = false;
     weapon.add(flash);
 
-    // MUZZLE POSITION
     const muzzlePoint = new THREE.Object3D();
     muzzlePoint.position.set(0.32, -0.23, -1.13);
     weapon.add(muzzlePoint);
 
-    // WEAPON POSITION
+    weapon.userData.muzzleFlash = flash;
+    weapon.userData.muzzlePoint = muzzlePoint;
+
+    return weapon;
+}
+
+// FIRST-PERSON WEAPON
+export function createWeapon(camera) {
+    const weapon = buildWeapon();
+
     weapon.position.set(0, 0, 0);
     weapon.scale.setScalar(1);
 
     camera.add(weapon);
 
-    weapon.userData.muzzleFlash = flash;
-    weapon.userData.muzzlePoint = muzzlePoint;
-
-    // MOVE WEAPON GUI TO THE RIGHT AND SHOW ONLY THE PISTOL
     const weaponStyle = document.createElement('style');
 
     weaponStyle.id = 'noah-pistol-interface-style';
+
     weaponStyle.textContent = `
         #weapon-hud {
             left: auto !important;
@@ -359,6 +348,18 @@ export function createWeapon(camera) {
 
     document.getElementById('noah-pistol-interface-style')?.remove();
     document.head.appendChild(weaponStyle);
+
+    return weapon;
+}
+
+// REMOTE PLAYER WEAPON
+export function createRemoteWeapon(character) {
+    const weapon = buildWeapon();
+
+    weapon.position.set(0.20, 1.05, 0.05);
+    weapon.scale.setScalar(0.55);
+
+    character.add(weapon);
 
     return weapon;
 }

@@ -2,7 +2,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
 
 import { createWorld } from './world.js';
-import { createWeapon } from './weapon.js';
+import { createWeapon, createRemoteWeapon } from './weapon.js';
 import { createDefaultSkin } from '../skins/player.js';
 
 const MULTIPLAYER_URL = 'wss://noah-gamemultiplayer.onrender.com';
@@ -14,10 +14,7 @@ export function startGame() {
     scene.fog = new THREE.FogExp2(0x91b6d0, 0.00045);
 
     const camera = new THREE.PerspectiveCamera(
-        75,
-        window.innerWidth / window.innerHeight,
-        0.1,
-        2600
+        75, window.innerWidth / window.innerHeight, 0.1, 2600
     );
 
     const renderer = new THREE.WebGLRenderer({
@@ -65,7 +62,6 @@ export function startGame() {
 
     // MULTIPLAYER STATUS
     const multiplayerStatus = document.createElement('div');
-
     multiplayerStatus.id = 'noah-multiplayer-status';
 
     multiplayerStatus.style.cssText = `
@@ -233,7 +229,6 @@ export function startGame() {
             <span>HEALTH</span>
             <span id="noah-health-value">100 HP</span>
         </div>
-
         <div id="noah-health-background">
             <div id="noah-health-fill"></div>
         </div>
@@ -270,12 +265,8 @@ export function startGame() {
 
     deathScreen.innerHTML = `
         <h1 id="noah-death-title">YOU ARE DEAD</h1>
-        <div id="noah-death-subtitle">
-            YOU HAVE BEEN ELIMINATED
-        </div>
-        <button id="noah-back-lobby">
-            BACK TO THE LOBBY
-        </button>
+        <div id="noah-death-subtitle">YOU HAVE BEEN ELIMINATED</div>
+        <button id="noah-back-lobby">BACK TO THE LOBBY</button>
     `;
 
     document.body.appendChild(deathScreen);
@@ -299,14 +290,98 @@ export function startGame() {
 
     document.getElementById('noah-back-lobby')
         .addEventListener('click', () => {
-            if (multiplayerSocket) {
-                multiplayerSocket.close();
-            }
-
+            if (multiplayerSocket) multiplayerSocket.close();
             window.location.reload();
         });
 
     updateHealth(MAX_HEALTH);
+
+    // DAMAGE NUMBERS
+    const damageNumbers = [];
+
+    const damageNumberStyle = document.createElement('style');
+    damageNumberStyle.textContent = `
+        .noah-damage-number {
+            position: fixed;
+            z-index: 100000;
+            color: #ff5268;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 23px;
+            font-weight: 1000;
+            letter-spacing: 1px;
+            text-shadow:
+                0 2px 3px #000,
+                0 0 12px #ff263c99;
+            pointer-events: none;
+            white-space: nowrap;
+            will-change: transform, opacity;
+        }
+    `;
+    document.head.appendChild(damageNumberStyle);
+
+    function showDamageNumber(targetId, amount) {
+        const element = document.createElement('div');
+        element.className = 'noah-damage-number';
+        element.textContent = `-${amount} HP`;
+        document.body.appendChild(element);
+
+        damageNumbers.push({
+            targetId,
+            element,
+            createdAt: performance.now(),
+            duration: 2500
+        });
+    }
+
+    function updateDamageNumbers(now) {
+        for (let i = damageNumbers.length - 1; i >= 0; i--) {
+            const item = damageNumbers[i];
+            const elapsed = now - item.createdAt;
+            const progress = elapsed / item.duration;
+
+            if (progress >= 1) {
+                item.element.remove();
+                damageNumbers.splice(i, 1);
+                continue;
+            }
+
+            let position;
+
+            if (item.targetId === myPlayerId) {
+                position = player.position.clone();
+                position.y += 2.4;
+            } else {
+                const remote = remotePlayers.get(item.targetId);
+
+                if (!remote) {
+                    item.element.remove();
+                    damageNumbers.splice(i, 1);
+                    continue;
+                }
+
+                position = remote.character.position.clone();
+                position.y += 2.4;
+            }
+
+            position.y += progress * 0.8;
+            position.project(camera);
+
+            if (position.z < -1 || position.z > 1) {
+                item.element.style.display = 'none';
+                continue;
+            }
+
+            item.element.style.display = 'block';
+            item.element.style.left =
+                `${(position.x * 0.5 + 0.5) * window.innerWidth}px`;
+            item.element.style.top =
+                `${(-position.y * 0.5 + 0.5) * window.innerHeight}px`;
+
+            item.element.style.opacity = String(1 - progress);
+            item.element.style.transform =
+                `translate(-50%, -50%) translateY(${-progress * 35}px) scale(${1 + progress * 0.15})`;
+        }
+    }
 
     // REMOTE PLAYER MODEL
     function createRemotePlayer(id) {
@@ -330,15 +405,22 @@ export function startGame() {
         const playerColor = colors[colorIndex];
 
         const character = createDefaultSkin(THREE, playerColor);
+        const remoteWeapon = createRemoteWeapon(character);
+
         scene.add(character);
 
         const remote = {
             id,
             character,
+            weapon: remoteWeapon,
             targetPosition: new THREE.Vector3(0, 0, 0),
             targetYaw: 0,
             health: MAX_HEALTH,
-            alive: true
+            alive: true,
+            flashUntil: 0,
+            deathStartedAt: 0,
+            deathStartY: 0,
+            deathStartRotation: 0
         };
 
         remotePlayers.set(id, remote);
@@ -348,6 +430,8 @@ export function startGame() {
 
     function updateRemotePlayer(id, data) {
         const remote = remotePlayers.get(id) || createRemotePlayer(id);
+
+        if (!remote.alive) return;
 
         remote.targetPosition.set(
             data.x,
@@ -363,12 +447,27 @@ export function startGame() {
 
         if (data.alive === false) {
             remote.alive = false;
+            remote.deathStartedAt = performance.now();
+            remote.deathStartY = remote.character.position.y;
+            remote.deathStartRotation = remote.character.rotation.z;
+        }
+    }
+
+    function startRemoteDeath(remote) {
+        if (!remote || !remote.alive) return;
+
+        remote.alive = false;
+        remote.deathStartedAt = performance.now();
+        remote.deathStartY = remote.character.position.y;
+        remote.deathStartRotation = remote.character.rotation.z;
+
+        if (remote.weapon?.userData?.muzzleFlash) {
+            remote.weapon.userData.muzzleFlash.visible = false;
         }
     }
 
     function removeRemotePlayer(id) {
         const remote = remotePlayers.get(id);
-
         if (!remote) return;
 
         scene.remove(remote.character);
@@ -448,6 +547,23 @@ export function startGame() {
                         }
                         break;
 
+                    case 'player-shot': {
+                        const remote = remotePlayers.get(data.id);
+
+                        if (remote && remote.alive) {
+                            const flash = remote.weapon?.userData?.muzzleFlash;
+
+                            if (flash) {
+                                flash.visible = true;
+                                remote.flashUntil = performance.now() + 85;
+                            }
+
+                            remote.weapon.rotation.x = -0.18;
+                            remote.weapon.position.z -= 0.035;
+                        }
+                        break;
+                    }
+
                     case 'player-health':
                         if (data.id === myPlayerId) {
                             updateHealth(data.health);
@@ -460,15 +576,29 @@ export function startGame() {
                         }
                         break;
 
+                    case 'player-damaged':
+                        if (Number.isFinite(data.health)) {
+                            if (data.id === myPlayerId) {
+                                updateHealth(data.health);
+                            } else {
+                                const remote = remotePlayers.get(data.id);
+
+                                if (remote) {
+                                    remote.health = data.health;
+                                }
+                            }
+                        }
+
+                        if (Number.isFinite(data.damage) && data.damage > 0) {
+                            showDamageNumber(data.id, data.damage);
+                        }
+                        break;
+
                     case 'player-died':
                         if (data.id === myPlayerId) {
                             showDeathScreen();
                         } else {
-                            const remote = remotePlayers.get(data.id);
-
-                            if (remote) {
-                                remote.alive = false;
-                            }
+                            startRemoteDeath(remotePlayers.get(data.id));
                         }
                         break;
 
@@ -652,7 +782,6 @@ export function startGame() {
         const ctx = mapContext;
         const size = mapCanvas.width;
         const center = size / 2;
-
         const scale = 0.19;
 
         ctx.clearRect(0, 0, size, size);
@@ -1017,7 +1146,6 @@ export function startGame() {
 
         pauseMain.style.display = 'block';
         pauseSettings.classList.remove('visible');
-
         pauseMenu.classList.add('open');
 
         if (document.pointerLockElement) {
@@ -1232,6 +1360,17 @@ export function startGame() {
         flashUntil = now + 65;
         recoil = Math.min(recoil + 0.11, 0.25);
 
+        // Laat andere spelers zien dat deze speler schiet.
+        if (
+            multiplayerConnected &&
+            multiplayerSocket &&
+            multiplayerSocket.readyState === WebSocket.OPEN
+        ) {
+            multiplayerSocket.send(JSON.stringify({
+                type: 'shot'
+            }));
+        }
+
         raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
 
         const intersections = raycaster.intersectObjects(
@@ -1311,6 +1450,58 @@ export function startGame() {
         }, 1000);
     }
 
+    // REMOTE PLAYER ANIMATIONS
+    function updateRemotePlayers(now) {
+        for (const remote of remotePlayers.values()) {
+            if (remote.alive) {
+                remote.character.position.lerp(
+                    remote.targetPosition,
+                    0.25
+                );
+
+                remote.character.rotation.y = THREE.MathUtils.lerp(
+                    remote.character.rotation.y,
+                    remote.targetYaw,
+                    0.25
+                );
+
+                if (remote.weapon) {
+                    remote.weapon.rotation.x = THREE.MathUtils.lerp(
+                        remote.weapon.rotation.x,
+                        0,
+                        0.22
+                    );
+
+                    remote.weapon.position.z = THREE.MathUtils.lerp(
+                        remote.weapon.position.z,
+                        0.05,
+                        0.22
+                    );
+
+                    if (now >= remote.flashUntil) {
+                        const flash = remote.weapon.userData.muzzleFlash;
+                        if (flash) flash.visible = false;
+                    }
+                }
+            } else if (remote.deathStartedAt) {
+                const elapsed = now - remote.deathStartedAt;
+                const progress = THREE.MathUtils.clamp(
+                    elapsed / 900,
+                    0,
+                    1
+                );
+
+                const eased = 1 - Math.pow(1 - progress, 3);
+
+                remote.character.rotation.z =
+                    remote.deathStartRotation - eased * (Math.PI / 2);
+
+                remote.character.position.y =
+                    remote.deathStartY - eased * 0.45;
+            }
+        }
+    }
+
     // GAME LOOP
     function animate() {
         requestAnimationFrame(animate);
@@ -1374,29 +1565,22 @@ export function startGame() {
                     pitch: camera.rotation.x
                 }));
             }
+        }
 
-            // SMOOTH REMOTE PLAYER MOVEMENT
-            for (const remote of remotePlayers.values()) {
-                remote.character.position.lerp(
-                    remote.targetPosition,
-                    0.25
-                );
+        // Deze animaties blijven ook werken als jij pauzeert.
+        updateRemotePlayers(now);
 
-                remote.character.rotation.y = THREE.MathUtils.lerp(
-                    remote.character.rotation.y,
-                    remote.targetYaw,
-                    0.25
-                );
-            }
+        // DAMAGE NUMBERS
+        camera.updateMatrixWorld();
+        updateDamageNumbers(now);
 
-            // REMOVE EXPIRED EFFECTS
-            for (let i = effects.length - 1; i >= 0; i--) {
-                if (now >= effects[i].expires) {
-                    scene.remove(effects[i].object);
-                    effects[i].object.geometry.dispose();
-                    effects[i].object.material.dispose();
-                    effects.splice(i, 1);
-                }
+        // REMOVE EXPIRED EFFECTS
+        for (let i = effects.length - 1; i >= 0; i--) {
+            if (now >= effects[i].expires) {
+                scene.remove(effects[i].object);
+                effects[i].object.geometry.dispose();
+                effects[i].object.material.dispose();
+                effects.splice(i, 1);
             }
         }
 

@@ -1,6 +1,6 @@
 {
   "name": "noah-game",
-  "version": "1.0.0",
+  "version": "1.0.13",
   "description": "NOAH GAME",
   "main": "tab.cjs",
   "scripts": {

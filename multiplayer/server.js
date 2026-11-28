@@ -4,6 +4,10 @@ const { WebSocketServer, WebSocket } = require("ws");
 
 const PORT = process.env.PORT || 10000;
 const MAX_PLAYERS = 20;
+const MAX_HEALTH = 100;
+const DAMAGE_PER_HIT = 25;
+const DAMAGE_COOLDOWN = 180;
+const MAX_DAMAGE_DISTANCE = 120;
 
 const rooms = new Map();
 let nextRoomId = 1;
@@ -93,7 +97,9 @@ wss.on("connection", (socket) => {
             y: player.y,
             z: player.z,
             yaw: player.yaw,
-            pitch: player.pitch
+            pitch: player.pitch,
+            health: player.health,
+            alive: player.alive
         });
     }
 
@@ -104,7 +110,10 @@ wss.on("connection", (socket) => {
         y: 1.7,
         z: 0,
         yaw: 0,
-        pitch: 0
+        pitch: 0,
+        health: MAX_HEALTH,
+        alive: true,
+        lastDamageAt: 0
     };
 
     room.players.set(playerId, player);
@@ -114,6 +123,8 @@ wss.on("connection", (socket) => {
         id: playerId,
         roomId: room.id,
         maxPlayers: MAX_PLAYERS,
+        health: player.health,
+        alive: player.alive,
         players: existingPlayers
     });
 
@@ -124,7 +135,9 @@ wss.on("connection", (socket) => {
         y: player.y,
         z: player.z,
         yaw: player.yaw,
-        pitch: player.pitch
+        pitch: player.pitch,
+        health: player.health,
+        alive: player.alive
     }, socket);
 
     console.log(
@@ -140,30 +153,101 @@ wss.on("connection", (socket) => {
             return;
         }
 
-        if (data.type !== "move") return;
-
         const currentPlayer = room.players.get(playerId);
         if (!currentPlayer) return;
 
-        const values = [data.x, data.y, data.z, data.yaw, data.pitch];
+        // PLAYER MOVEMENT
+        if (data.type === "move") {
+            if (!currentPlayer.alive) return;
 
-        if (!values.every(Number.isFinite)) return;
+            const values = [
+                data.x,
+                data.y,
+                data.z,
+                data.yaw,
+                data.pitch
+            ];
 
-        currentPlayer.x = Math.max(-500, Math.min(500, data.x));
-        currentPlayer.y = Math.max(-100, Math.min(100, data.y));
-        currentPlayer.z = Math.max(-500, Math.min(500, data.z));
-        currentPlayer.yaw = data.yaw;
-        currentPlayer.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, data.pitch));
+            if (!values.every(Number.isFinite)) return;
 
-        broadcast(room, {
-            type: "player-moved",
-            id: playerId,
-            x: currentPlayer.x,
-            y: currentPlayer.y,
-            z: currentPlayer.z,
-            yaw: currentPlayer.yaw,
-            pitch: currentPlayer.pitch
-        }, socket);
+            currentPlayer.x = Math.max(-500, Math.min(500, data.x));
+            currentPlayer.y = Math.max(-100, Math.min(100, data.y));
+            currentPlayer.z = Math.max(-500, Math.min(500, data.z));
+            currentPlayer.yaw = data.yaw;
+            currentPlayer.pitch = Math.max(
+                -Math.PI / 2,
+                Math.min(Math.PI / 2, data.pitch)
+            );
+
+            broadcast(room, {
+                type: "player-moved",
+                id: playerId,
+                x: currentPlayer.x,
+                y: currentPlayer.y,
+                z: currentPlayer.z,
+                yaw: currentPlayer.yaw,
+                pitch: currentPlayer.pitch
+            }, socket);
+
+            return;
+        }
+
+        // PLAYER DAMAGE
+        if (data.type === "damage") {
+            if (!currentPlayer.alive) return;
+            if (typeof data.targetId !== "string") return;
+
+            const target = room.players.get(data.targetId);
+
+            if (!target || target.id === playerId || !target.alive) {
+                return;
+            }
+
+            const now = Date.now();
+
+            if (now - currentPlayer.lastDamageAt < DAMAGE_COOLDOWN) {
+                return;
+            }
+
+            const dx = currentPlayer.x - target.x;
+            const dy = currentPlayer.y - target.y;
+            const dz = currentPlayer.z - target.z;
+
+            const distance = Math.sqrt(
+                dx * dx + dy * dy + dz * dz
+            );
+
+            if (distance > MAX_DAMAGE_DISTANCE) return;
+
+            currentPlayer.lastDamageAt = now;
+
+            target.health = Math.max(
+                0,
+                target.health - DAMAGE_PER_HIT
+            );
+
+            broadcast(room, {
+                type: "player-health",
+                id: target.id,
+                health: target.health,
+                maxHealth: MAX_HEALTH
+            });
+
+            console.log(
+                `${playerId} raakte ${target.id}. HP: ${target.health}`
+            );
+
+            if (target.health <= 0) {
+                target.alive = false;
+
+                broadcast(room, {
+                    type: "player-died",
+                    id: target.id
+                });
+
+                console.log(`${target.id} is uitgeschakeld.`);
+            }
+        }
     });
 
     socket.on("close", () => removePlayer(socket));

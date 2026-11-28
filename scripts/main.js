@@ -1,3 +1,4 @@
+
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
 
 import { createWorld } from './world.js';
@@ -99,6 +100,214 @@ export function startGame() {
         multiplayerStatus.style.color = color;
     }
 
+    // HEALTH SYSTEM
+    const MAX_HEALTH = 100;
+
+    let health = MAX_HEALTH;
+    let dead = false;
+
+    const healthStyle = document.createElement('style');
+
+    healthStyle.textContent = `
+        #noah-health-container {
+            position: fixed;
+            left: 22px;
+            bottom: 28px;
+            width: 260px;
+            z-index: 30;
+            pointer-events: none;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        #noah-health-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            color: white;
+            font-size: 11px;
+            font-weight: 900;
+            letter-spacing: 3px;
+            text-shadow: 0 2px 5px #000;
+        }
+
+        #noah-health-value {
+            color: #50e3a4;
+            font-size: 15px;
+            letter-spacing: 1px;
+        }
+
+        #noah-health-background {
+            width: 100%;
+            height: 13px;
+            overflow: hidden;
+            background: #071421dd;
+            border: 1px solid #ffffff66;
+            box-shadow: 0 0 15px #0008;
+        }
+
+        #noah-health-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #168cff, #35d9ff);
+            transition: width 0.2s ease, background 0.2s ease;
+            box-shadow: 0 0 12px #35d9ff88;
+        }
+
+        #noah-death-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 2000000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            background:
+                radial-gradient(ellipse at center, #54131caa, #03060df5 75%);
+            backdrop-filter: blur(8px);
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        #noah-death-screen.visible {
+            display: flex;
+        }
+
+        #noah-death-title {
+            margin: 0 0 12px;
+            color: #ff354f;
+            font-size: clamp(48px, 9vw, 100px);
+            font-weight: 1000;
+            letter-spacing: 7px;
+            text-align: center;
+            text-shadow: 0 0 35px #ff263c88;
+        }
+
+        #noah-death-subtitle {
+            margin-bottom: 42px;
+            color: #b7c8dc;
+            font-size: 12px;
+            letter-spacing: 5px;
+            text-align: center;
+        }
+
+        #noah-back-lobby {
+            min-width: 260px;
+            padding: 20px 30px;
+            color: white;
+            background: linear-gradient(100deg, #1267ad, #168cff);
+            border: 1px solid #35d9ff;
+            box-shadow: 0 0 30px #168cff55;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 900;
+            letter-spacing: 3px;
+            transition: 0.2s;
+        }
+
+        #noah-back-lobby:hover {
+            background: linear-gradient(100deg, #168cff, #35d9ff);
+            box-shadow: 0 0 45px #168cff99;
+            transform: translateY(-3px);
+        }
+
+        @media (max-width: 600px) {
+            #noah-health-container {
+                left: 12px;
+                bottom: 18px;
+                width: 190px;
+            }
+
+            #noah-death-title {
+                letter-spacing: 3px;
+            }
+        }
+    `;
+
+    document.head.appendChild(healthStyle);
+
+    const healthContainer = document.createElement('div');
+    healthContainer.id = 'noah-health-container';
+
+    healthContainer.innerHTML = `
+        <div id="noah-health-label">
+            <span>HEALTH</span>
+            <span id="noah-health-value">100 HP</span>
+        </div>
+
+        <div id="noah-health-background">
+            <div id="noah-health-fill"></div>
+        </div>
+    `;
+
+    document.body.appendChild(healthContainer);
+
+    const healthFill = document.getElementById('noah-health-fill');
+    const healthValue = document.getElementById('noah-health-value');
+
+    function updateHealth(value) {
+        health = THREE.MathUtils.clamp(value, 0, MAX_HEALTH);
+
+        healthFill.style.width = `${health}%`;
+        healthValue.textContent = `${health} HP`;
+
+        if (health > 60) {
+            healthFill.style.background =
+                'linear-gradient(90deg, #168cff, #35d9ff)';
+            healthValue.style.color = '#50e3a4';
+        } else if (health > 30) {
+            healthFill.style.background =
+                'linear-gradient(90deg, #ff9f35, #ffce55)';
+            healthValue.style.color = '#ffce55';
+        } else {
+            healthFill.style.background =
+                'linear-gradient(90deg, #d9273e, #ff5268)';
+            healthValue.style.color = '#ff5268';
+        }
+    }
+
+    const deathScreen = document.createElement('div');
+    deathScreen.id = 'noah-death-screen';
+
+    deathScreen.innerHTML = `
+        <h1 id="noah-death-title">YOU ARE DEAD</h1>
+        <div id="noah-death-subtitle">
+            YOU HAVE BEEN ELIMINATED
+        </div>
+        <button id="noah-back-lobby">
+            BACK TO THE LOBBY
+        </button>
+    `;
+
+    document.body.appendChild(deathScreen);
+
+    function showDeathScreen() {
+        if (dead) return;
+
+        dead = true;
+        paused = true;
+
+        for (const key in keys) {
+            keys[key] = false;
+        }
+
+        deathScreen.classList.add('visible');
+
+        if (document.pointerLockElement) {
+            document.exitPointerLock();
+        }
+    }
+
+    document.getElementById('noah-back-lobby')
+        .addEventListener('click', () => {
+            if (multiplayerSocket) {
+                multiplayerSocket.close();
+            }
+
+            window.location.reload();
+        });
+
+    updateHealth(MAX_HEALTH);
+
     // REMOTE PLAYER MODEL
     function createRemotePlayer(id) {
         if (remotePlayers.has(id)) {
@@ -127,7 +336,9 @@ export function startGame() {
             id,
             character,
             targetPosition: new THREE.Vector3(0, 0, 0),
-            targetYaw: 0
+            targetYaw: 0,
+            health: MAX_HEALTH,
+            alive: true
         };
 
         remotePlayers.set(id, remote);
@@ -145,6 +356,14 @@ export function startGame() {
         );
 
         remote.targetYaw = data.yaw || 0;
+
+        if (Number.isFinite(data.health)) {
+            remote.health = data.health;
+        }
+
+        if (data.alive === false) {
+            remote.alive = false;
+        }
     }
 
     function removeRemotePlayer(id) {
@@ -193,6 +412,12 @@ export function startGame() {
                         currentRoomId = data.roomId;
                         multiplayerConnected = true;
 
+                        updateHealth(
+                            Number.isFinite(data.health)
+                                ? data.health
+                                : MAX_HEALTH
+                        );
+
                         for (const otherPlayer of data.players || []) {
                             updateRemotePlayer(otherPlayer.id, otherPlayer);
                         }
@@ -220,6 +445,30 @@ export function startGame() {
                     case 'player-moved':
                         if (data.id !== myPlayerId) {
                             updateRemotePlayer(data.id, data);
+                        }
+                        break;
+
+                    case 'player-health':
+                        if (data.id === myPlayerId) {
+                            updateHealth(data.health);
+                        } else {
+                            const remote = remotePlayers.get(data.id);
+
+                            if (remote) {
+                                remote.health = data.health;
+                            }
+                        }
+                        break;
+
+                    case 'player-died':
+                        if (data.id === myPlayerId) {
+                            showDeathScreen();
+                        } else {
+                            const remote = remotePlayers.get(data.id);
+
+                            if (remote) {
+                                remote.alive = false;
+                            }
                         }
                         break;
 
@@ -758,7 +1007,7 @@ export function startGame() {
     const pauseSettings = document.getElementById('pause-settings');
 
     function openPauseMenu() {
-        if (paused) return;
+        if (paused || dead) return;
 
         paused = true;
 
@@ -777,7 +1026,7 @@ export function startGame() {
     }
 
     function closePauseMenu() {
-        if (!paused) return;
+        if (!paused || dead) return;
 
         paused = false;
         pauseMenu.classList.remove('open');
@@ -824,10 +1073,7 @@ export function startGame() {
         );
     });
 
-    // ==================================================
     // ESC + POINTER LOCK FIX
-    // ==================================================
-
     let hadPointerLock = false;
 
     document.addEventListener('pointerlockchange', () => {
@@ -839,9 +1085,7 @@ export function startGame() {
             return;
         }
 
-        // Browser heeft Pointer Lock zelf beëindigd.
-        // Open het menu alleen als de game actief was.
-        if (hadPointerLock && !paused) {
+        if (hadPointerLock && !paused && !dead) {
             openPauseMenu();
         }
     });
@@ -851,14 +1095,14 @@ export function startGame() {
         if (event.key === 'Escape') {
             event.preventDefault();
 
-            if (!paused) {
+            if (!paused && !dead) {
                 openPauseMenu();
             }
 
             return;
         }
 
-        if (paused) return;
+        if (paused || dead) return;
 
         if (event.code === 'Space') {
             event.preventDefault();
@@ -882,7 +1126,7 @@ export function startGame() {
 
     // POINTER LOCK
     renderer.domElement.addEventListener('click', () => {
-        if (paused) return;
+        if (paused || dead) return;
 
         if (document.pointerLockElement !== renderer.domElement) {
             renderer.domElement.requestPointerLock();
@@ -890,7 +1134,7 @@ export function startGame() {
     });
 
     document.addEventListener('mousemove', event => {
-        if (paused) return;
+        if (paused || dead) return;
         if (document.pointerLockElement !== renderer.domElement) return;
 
         player.rotation.y -= event.movementX * 0.002;
@@ -917,6 +1161,22 @@ export function startGame() {
         }
 
         return false;
+    }
+
+    function getRemotePlayerFromObject(object) {
+        let current = object;
+
+        while (current) {
+            for (const remote of remotePlayers.values()) {
+                if (current === remote.character) {
+                    return remote;
+                }
+            }
+
+            current = current.parent;
+        }
+
+        return null;
     }
 
     function createTracer(start, end) {
@@ -958,7 +1218,7 @@ export function startGame() {
     }
 
     function shoot() {
-        if (paused || reloading) return;
+        if (paused || dead || reloading) return;
 
         const now = performance.now();
 
@@ -995,11 +1255,28 @@ export function startGame() {
 
         createTracer(start, end);
 
-        if (hit) createImpact(hit.point);
+        if (hit) {
+            createImpact(hit.point);
+
+            const remote = getRemotePlayerFromObject(hit.object);
+
+            if (
+                remote &&
+                remote.alive &&
+                multiplayerConnected &&
+                multiplayerSocket &&
+                multiplayerSocket.readyState === WebSocket.OPEN
+            ) {
+                multiplayerSocket.send(JSON.stringify({
+                    type: 'damage',
+                    targetId: remote.id
+                }));
+            }
+        }
     }
 
     document.addEventListener('mousedown', event => {
-        if (event.button !== 0 || paused) return;
+        if (event.button !== 0 || paused || dead) return;
         if (document.pointerLockElement !== renderer.domElement) return;
 
         shoot();
@@ -1007,7 +1284,7 @@ export function startGame() {
 
     // RELOAD
     function reload() {
-        if (paused || reloading) return;
+        if (paused || dead || reloading) return;
         if (ammo === maxAmmo || reserveAmmo <= 0) return;
 
         reloading = true;
@@ -1016,6 +1293,11 @@ export function startGame() {
         if (status) status.textContent = 'RELOADING...';
 
         setTimeout(() => {
+            if (dead) {
+                reloading = false;
+                return;
+            }
+
             const needed = maxAmmo - ammo;
             const amount = Math.min(needed, reserveAmmo);
 
@@ -1035,7 +1317,7 @@ export function startGame() {
 
         const now = performance.now();
 
-        if (!paused) {
+        if (!paused && !dead) {
             const speed = 0.22;
 
             if (keys.w) player.translateZ(-speed);

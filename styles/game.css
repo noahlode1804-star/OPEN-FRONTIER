@@ -424,6 +424,49 @@ body {
     background: #173956;
 }
 
+/* DONATE CREATOR */
+
+.donate-button {
+    position: relative;
+    z-index: 10;
+    display: inline-flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    min-width: 175px;
+    height: 45px;
+    padding: 0 16px;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    cursor: pointer;
+    color: #91c9ef;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.8px;
+    border: 1px solid #315c7d;
+    background: linear-gradient(110deg, #10243a, #102b43);
+    transition: 0.25s;
+}
+
+.donate-button:hover {
+    color: white;
+    border-color: #35d9ff;
+    background: linear-gradient(110deg, #123b5b, #10436a);
+    box-shadow: 0 0 20px #168cff44;
+    transform: translateY(-2px);
+}
+
+.donate-symbol {
+    color: #35d9ff;
+    font-size: 13px;
+}
+
+.donate-arrow {
+    color: #78bce9;
+    font-size: 14px;
+}
+
 .loading-status {
     min-height: 15px;
     margin-top: 14px;
@@ -873,7 +916,8 @@ input[type="range"] {
     }
 
     .play-button,
-    .settings-button {
+    .settings-button,
+    .donate-button {
         width: 100%;
         justify-content: center;
     }

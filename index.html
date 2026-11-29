@@ -10,7 +10,6 @@
     <link rel="stylesheet" href="styles/weapon-hud.css">
 
     <style>
-        /* WAPEN-GUI: ALLEEN TIJDENS HET SPELEN */
         #weapon-hud {
             display: none !important;
         }
@@ -131,9 +130,7 @@
 
     <div id="crosshair">+</div>
 
-    <!-- WEAPON HUD -->
     <div id="weapon-hud">
-
         <div id="weapon-info">
             <div id="weapon-name">PISTOL</div>
 
@@ -145,15 +142,10 @@
         </div>
 
         <div id="weapon-bar">
-
             <div class="weapon-slot selected" data-slot="1">
                 <span class="slot-number">01</span>
                 <span class="weapon-icon">
-                    <img
-                        id="pistol-icon"
-                        src="textures/pistol.png"
-                        alt="Pistol"
-                    >
+                    <img id="pistol-icon" src="textures/pistol.png" alt="Pistol">
                 </span>
                 <span class="slot-name">PISTOL</span>
             </div>
@@ -181,11 +173,9 @@
                 <span class="weapon-icon"></span>
                 <span class="slot-name">EMPTY</span>
             </div>
-
         </div>
     </div>
 
-    <!-- LOADING SCREEN -->
     <div id="noah-loading">
         <div class="loading-logo">N</div>
         <div class="loading-title">NOAH GAME</div>
@@ -245,6 +235,12 @@
                         <span>⚙</span>
                         SETTINGS
                     </button>
+
+                    <button id="donate-button" class="donate-button">
+                        <span class="donate-symbol">♥</span>
+                        DONATE CREATOR
+                        <span class="donate-arrow">↗</span>
+                    </button>
                 </div>
 
                 <p id="status" class="loading-status"></p>
@@ -289,19 +285,7 @@
             </section>
         </main>
 
-        <section class="extra-slots">
-            <div class="extra-slot">
-                <div class="slot-top">
-                    <span>EXPANSION SLOT 02</span>
-                    <span class="slot-plus">+</span>
-                </div>
-
-                <div class="slot-empty">
-                    RESERVED FOR FUTURE CONTENT
-                </div>
-            </div>
-        </section>
-
+    
         <footer class="footer">
             <span>© 2026 NOAH GAME</span>
             <span>DESIGNED FOR THE NEXT LEVEL</span>
@@ -313,9 +297,7 @@
             <div class="settings-window">
                 <div class="settings-header">
                     <div>
-                        <div class="settings-eyebrow">
-                            SYSTEM CONFIGURATION
-                        </div>
+                        <div class="settings-eyebrow">SYSTEM CONFIGURATION</div>
                         <h2>SETTINGS</h2>
                     </div>
 
@@ -373,6 +355,14 @@
         const effectsToggle = document.getElementById("effects-toggle");
         const glowSlider = document.getElementById("glow-slider");
 
+        // DONATE CREATOR
+        const donateButton = document.getElementById("donate-button");
+
+        donateButton.addEventListener("click", () => {
+            const donationUrl = "https://whydonate.com/donate/donate-to-support-my-game?amount=1&currency=EUR";
+            window.open(donationUrl, "_blank", "noopener,noreferrer");
+        });
+
         settingsOpen.addEventListener("click", () => {
             settingsPanel.classList.add("visible");
         });
@@ -419,11 +409,8 @@
 
                     game.startGame();
 
-                    // MENU VERBERGEN
                     menu.style.display = "none";
                     loadingScreen.classList.remove("visible");
-
-                    // WAPEN-GUI PAS NU TONEN
                     document.body.classList.add("game-started");
 
                 } catch (error) {

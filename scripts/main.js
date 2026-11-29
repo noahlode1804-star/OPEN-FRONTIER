@@ -1509,7 +1509,7 @@ export function startGame() {
         const now = performance.now();
 
         if (!paused && !dead) {
-            const speed = 0.22;
+            const speed = 0.80;
 
             if (keys.w) player.translateZ(-speed);
             if (keys.s) player.translateZ(speed);

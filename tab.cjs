@@ -5,8 +5,12 @@ const fs = require("fs");
 const { autoUpdater } = require("electron-updater");
 
 let mainWindow;
+let progressWindow;
+
 let updateDialogOpen = false;
 let checkingForUpdates = false;
+let downloadInProgress = false;
+let errorDialogOpen = false;
 
 // Eigen cachemap voor NOAH GAME.
 const cachePath = path.join(app.getPath("userData"), "Cache");
@@ -14,11 +18,7 @@ const cachePath = path.join(app.getPath("userData"), "Cache");
 try {
     fs.mkdirSync(cachePath, { recursive: true });
 
-    app.commandLine.appendSwitch(
-        "disk-cache-dir",
-        cachePath
-    );
-
+    app.commandLine.appendSwitch("disk-cache-dir", cachePath);
     app.commandLine.appendSwitch(
         "gpu-cache-dir",
         path.join(cachePath, "GPUCache")
@@ -27,9 +27,14 @@ try {
     console.error("Cachemap kon niet worden aangemaakt:", error);
 }
 
+// UPDATER INSTELLINGEN
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
 autoUpdater.logger = console;
+
+// ========================================
+// HOOFDVENSTER
+// ========================================
 
 function createWindow() {
     mainWindow = new BrowserWindow({
@@ -40,6 +45,7 @@ function createWindow() {
         title: "NOAH GAME",
         backgroundColor: "#050a13",
         autoHideMenuBar: true,
+
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
@@ -67,13 +73,210 @@ function createWindow() {
     mainWindow.loadFile(path.join(__dirname, "index.html"));
 }
 
-async function checkForUpdates() {
-    if (!app.isPackaged) {
-        console.log("Updater overgeslagen: game draait niet als geïnstalleerde app.");
+// ========================================
+// UPDATE DOWNLOAD VENSTER
+// ========================================
+
+function createProgressWindow() {
+    if (progressWindow && !progressWindow.isDestroyed()) {
         return;
     }
 
-    if (checkingForUpdates) return;
+    progressWindow = new BrowserWindow({
+        width: 440,
+        height: 260,
+        resizable: false,
+        minimizable: false,
+        maximizable: false,
+        closable: false,
+        center: true,
+        title: "NOAH GAME UPDATE",
+        backgroundColor: "#050a13",
+        autoHideMenuBar: true,
+
+        webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true,
+            sandbox: true
+        }
+    });
+
+    const html = `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+
+        <style>
+            * {
+                box-sizing: border-box;
+            }
+
+            body {
+                margin: 0;
+                padding: 35px;
+                background: #050a13;
+                color: white;
+                font-family: Arial, sans-serif;
+                text-align: center;
+            }
+
+            h2 {
+                margin: 0 0 12px;
+                font-size: 23px;
+                letter-spacing: 2px;
+            }
+
+            p {
+                color: #9aa8bd;
+                font-size: 13px;
+                margin-bottom: 27px;
+            }
+
+            .track {
+                width: 100%;
+                height: 12px;
+                background: #172337;
+                border-radius: 20px;
+                overflow: hidden;
+            }
+
+            .bar {
+                width: 0%;
+                height: 100%;
+                background: linear-gradient(90deg, #168cff, #35d9ff);
+                border-radius: 20px;
+                transition: width 0.2s ease;
+            }
+
+            .percent {
+                margin-top: 15px;
+                color: #35d9ff;
+                font-size: 22px;
+                font-weight: bold;
+            }
+
+            .status {
+                margin-top: 10px;
+                font-size: 12px;
+                color: #8293aa;
+            }
+        </style>
+    </head>
+
+    <body>
+        <h2>NOAH GAME</h2>
+        <p>Downloading the latest update...</p>
+
+        <div class="track">
+            <div class="bar" id="bar"></div>
+        </div>
+
+        <div class="percent" id="percent">0%</div>
+        <div class="status" id="status">Preparing download...</div>
+
+        <script>
+            window.setProgress = function(percent) {
+                const value = Math.max(0, Math.min(100, percent));
+
+                document.getElementById("bar").style.width = value + "%";
+                document.getElementById("percent").textContent =
+                    Math.round(value) + "%";
+
+                document.getElementById("status").textContent =
+                    value >= 100 ? "Download complete!" : "Downloading update...";
+            };
+        </script>
+    </body>
+    </html>
+    `;
+
+    progressWindow.loadURL(
+        "data:text/html;charset=utf-8," + encodeURIComponent(html)
+    );
+
+    progressWindow.once("ready-to-show", () => {
+        if (progressWindow && !progressWindow.isDestroyed()) {
+            progressWindow.show();
+        }
+    });
+
+    progressWindow.on("closed", () => {
+        progressWindow = null;
+    });
+}
+
+function updateProgress(percent) {
+    if (progressWindow && !progressWindow.isDestroyed()) {
+        progressWindow.webContents.executeJavaScript(`
+            window.setProgress(${Number(percent) || 0});
+        `).catch(() => {});
+    }
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setProgressBar(
+            Math.max(0, Math.min(100, percent)) / 100
+        );
+    }
+}
+
+function closeProgressWindow() {
+    if (progressWindow && !progressWindow.isDestroyed()) {
+        progressWindow.close();
+    }
+
+    progressWindow = null;
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setProgressBar(-1);
+    }
+}
+
+// ========================================
+// FOUTMELDING
+// ========================================
+
+async function showUpdateError(error) {
+    console.error("NOAH GAME UPDATER ERROR:", error);
+
+    if (errorDialogOpen) return;
+
+    errorDialogOpen = true;
+    downloadInProgress = false;
+
+    closeProgressWindow();
+
+    try {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            await dialog.showMessageBox(mainWindow, {
+                type: "error",
+                title: "UPDATE FAILED",
+                message: "NOAH GAME could not download the update.",
+                detail: error?.message || String(error),
+                buttons: ["OK"],
+                noLink: true
+            });
+        }
+    } catch (dialogError) {
+        console.error("Foutmelding kon niet worden getoond:", dialogError);
+    } finally {
+        errorDialogOpen = false;
+    }
+}
+
+// ========================================
+// UPDATES CONTROLEREN
+// ========================================
+
+async function checkForUpdates() {
+    if (!app.isPackaged) {
+        console.log(
+            "Updater overgeslagen: game draait niet als geïnstalleerde app."
+        );
+        return;
+    }
+
+    if (checkingForUpdates || downloadInProgress) return;
 
     checkingForUpdates = true;
 
@@ -92,6 +295,10 @@ async function checkForUpdates() {
     }
 }
 
+// ========================================
+// UPDATE BESCHIKBAAR
+// ========================================
+
 autoUpdater.on("checking-for-update", () => {
     console.log("NOAH GAME controleert op updates...");
 });
@@ -99,7 +306,7 @@ autoUpdater.on("checking-for-update", () => {
 autoUpdater.on("update-available", async (info) => {
     console.log("NIEUWE UPDATE GEVONDEN:", info.version);
 
-    if (updateDialogOpen) return;
+    if (updateDialogOpen || downloadInProgress) return;
 
     updateDialogOpen = true;
 
@@ -108,7 +315,10 @@ autoUpdater.on("update-available", async (info) => {
             type: "info",
             title: "NEED UPDATE",
             message: "A new version of NOAH GAME is available!",
-            detail: `Installed version: ${app.getVersion()}\nNew version: ${info.version}\n\nWould you like to update NOAH GAME now?`,
+            detail:
+                `Installed version: ${app.getVersion()}\n` +
+                `New version: ${info.version}\n\n` +
+                "Would you like to update NOAH GAME now?",
             buttons: ["UPDATE NOW", "LATER"],
             defaultId: 0,
             cancelId: 1,
@@ -117,16 +327,26 @@ autoUpdater.on("update-available", async (info) => {
 
         if (result.response === 0) {
             console.log("NOAH GAME update downloaden...");
+
+            downloadInProgress = true;
+            errorDialogOpen = false;
+
+            createProgressWindow();
+
             await autoUpdater.downloadUpdate();
         } else {
             console.log("Gebruiker heeft update uitgesteld.");
         }
     } catch (error) {
-        console.error("NOAH GAME update dialog failed:", error);
+        await showUpdateError(error);
     } finally {
         updateDialogOpen = false;
     }
 });
+
+// ========================================
+// GEEN UPDATE
+// ========================================
 
 autoUpdater.on("update-not-available", (info) => {
     console.log("GEEN NIEUWE UPDATE BESCHIKBAAR.");
@@ -134,32 +354,64 @@ autoUpdater.on("update-not-available", (info) => {
     console.log("GitHub-versie:", info.version);
 });
 
+// ========================================
+// DOWNLOAD VOORTGANG
+// ========================================
+
 autoUpdater.on("download-progress", (progress) => {
-    console.log(`Update downloaden: ${Math.round(progress.percent)}%`);
+    const percent = Math.round(progress.percent);
+
+    console.log(`Update downloaden: ${percent}%`);
+
+    updateProgress(percent);
 });
+
+// ========================================
+// UPDATE GEDOWNLOAD
+// ========================================
 
 autoUpdater.on("update-downloaded", async (info) => {
     console.log("UPDATE VOLTOOID:", info.version);
 
-    const result = await dialog.showMessageBox(mainWindow, {
-        type: "info",
-        title: "UPDATE READY",
-        message: "NOAH GAME has been updated!",
-        detail: "Restart NOAH GAME to finish installing the update.",
-        buttons: ["RESTART NOW", "LATER"],
-        defaultId: 0,
-        cancelId: 1,
-        noLink: true
-    });
+    downloadInProgress = false;
 
-    if (result.response === 0) {
-        autoUpdater.quitAndInstall(false, true);
+    updateProgress(100);
+
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    closeProgressWindow();
+
+    try {
+        const result = await dialog.showMessageBox(mainWindow, {
+            type: "info",
+            title: "UPDATE READY",
+            message: "NOAH GAME has been updated!",
+            detail: "Restart NOAH GAME to finish installing the update.",
+            buttons: ["RESTART NOW", "LATER"],
+            defaultId: 0,
+            cancelId: 1,
+            noLink: true
+        });
+
+        if (result.response === 0) {
+            autoUpdater.quitAndInstall(false, true);
+        }
+    } catch (error) {
+        console.error("Restartmelding mislukt:", error);
     }
 });
 
+// ========================================
+// UPDATER FOUTEN
+// ========================================
+
 autoUpdater.on("error", (error) => {
-    console.error("NOAH GAME UPDATER ERROR:", error);
+    showUpdateError(error).catch(console.error);
 });
+
+// ========================================
+// APP START
+// ========================================
 
 app.whenReady().then(() => {
     createWindow();
@@ -170,8 +422,16 @@ app.whenReady().then(() => {
     console.log("Cachemap:", cachePath);
 
     setTimeout(checkForUpdates, 8000);
-    setInterval(checkForUpdates, 4 * 60 * 60 * 1000);
+
+    setInterval(
+        checkForUpdates,
+        4 * 60 * 60 * 1000
+    );
 });
+
+// ========================================
+// APP SLUITEN
+// ========================================
 
 app.on("window-all-closed", () => {
     if (process.platform !== "darwin") {

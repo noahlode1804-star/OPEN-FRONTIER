@@ -1,7 +1,7 @@
 {
-  "name": "noah-game",
-  "version": "1.0.13",
-  "description": "NOAH GAME",
+  "name": "open-frontier",
+  "version": "1.0.14",
+  "description": "OPEN FRONTIER",
   "main": "tab.cjs",
   "scripts": {
     "start": "electron .",
@@ -16,8 +16,8 @@
   },
   "build": {
     "appId": "com.noah.game",
-    "productName": "NOAH GAME",
-    "artifactName": "NOAH-GAME-Setup.exe",
+    "productName": "OPEN FRONTIER",
+    "artifactName": "OPEN-FRONTIER-Setup.exe",
     "directories": {
       "output": "installer"
     },

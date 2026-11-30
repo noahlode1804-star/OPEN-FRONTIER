@@ -493,7 +493,7 @@ export function startGame() {
             multiplayerSocket = new WebSocket(MULTIPLAYER_URL);
 
             multiplayerSocket.addEventListener('open', () => {
-                console.log('Verbonden met NOAH GAME Multiplayer');
+                console.log('Connected to OPEN FRONTIER Multiplayer');
             });
 
             multiplayerSocket.addEventListener('message', event => {
@@ -1075,7 +1075,7 @@ export function startGame() {
     pauseMenu.innerHTML = `
         <div id="pause-panel">
             <div class="pause-top">
-                <div class="pause-brand">NOAH<span>GAME</span></div>
+                <div class="pause-brand">OPEN<span>FRONTIER</span></div>
                 <div class="pause-status">SYSTEM PAUSED</div>
             </div>
 
@@ -1124,7 +1124,7 @@ export function startGame() {
             </div>
 
             <div class="pause-footer">
-                <span>NOAH GAME</span>
+                <span>OPEN FRONTIER</span>
                 <span>VERSION 1.0.0</span>
             </div>
         </div>
@@ -1184,7 +1184,7 @@ export function startGame() {
         .addEventListener('click', () => window.location.reload());
 
     document.getElementById('pause-feedback')
-        .addEventListener('click', () => alert('NOAH GAME V1.0.0'));
+        .addEventListener('click', () => alert('OPEN FRONTIER V1.0.0'));
 
     const pauseEffects = document.getElementById('pause-effects');
     const pauseGlow = document.getElementById('pause-glow');

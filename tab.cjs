@@ -12,7 +12,7 @@ let checkingForUpdates = false;
 let downloadInProgress = false;
 let errorDialogOpen = false;
 
-// Eigen cachemap voor NOAH GAME.
+// Eigen cachemap voor OPEN FRONTIER.
 const cachePath = path.join(app.getPath("userData"), "Cache");
 
 try {
@@ -42,7 +42,7 @@ function createWindow() {
         height: 900,
         minWidth: 900,
         minHeight: 600,
-        title: "NOAH GAME",
+        title: "OPEN FRONTIER",
         backgroundColor: "#050a13",
         autoHideMenuBar: true,
 
@@ -90,7 +90,7 @@ function createProgressWindow() {
         maximizable: false,
         closable: false,
         center: true,
-        title: "NOAH GAME UPDATE",
+        title: "OPEN FRONTIER UPDATE",
         backgroundColor: "#050a13",
         autoHideMenuBar: true,
 
@@ -165,7 +165,7 @@ function createProgressWindow() {
     </head>
 
     <body>
-        <h2>NOAH GAME</h2>
+        <h2>OPEN FRONTIER</h2>
         <p>Downloading the latest update...</p>
 
         <div class="track">
@@ -237,7 +237,7 @@ function closeProgressWindow() {
 // ========================================
 
 async function showUpdateError(error) {
-    console.error("NOAH GAME UPDATER ERROR:", error);
+    console.error("OPEN FRONTIER UPDATER ERROR:", error);
 
     if (errorDialogOpen) return;
 
@@ -251,7 +251,7 @@ async function showUpdateError(error) {
             await dialog.showMessageBox(mainWindow, {
                 type: "error",
                 title: "UPDATE FAILED",
-                message: "NOAH GAME could not download the update.",
+                message: "OPEN FRONTIER could not download the update.",
                 detail: error?.message || String(error),
                 buttons: ["OK"],
                 noLink: true
@@ -281,7 +281,7 @@ async function checkForUpdates() {
     checkingForUpdates = true;
 
     console.log("--------------------------------");
-    console.log("NOAH GAME UPDATE CHECK");
+    console.log("OPEN FRONTIER UPDATE CHECK");
     console.log("Geïnstalleerde versie:", app.getVersion());
     console.log("Controleren op nieuwe versie...");
     console.log("--------------------------------");
@@ -289,7 +289,7 @@ async function checkForUpdates() {
     try {
         await autoUpdater.checkForUpdates();
     } catch (error) {
-        console.error("NOAH GAME update check failed:", error);
+        console.error("OPEN FRONTIER update check failed:", error);
     } finally {
         checkingForUpdates = false;
     }
@@ -300,7 +300,7 @@ async function checkForUpdates() {
 // ========================================
 
 autoUpdater.on("checking-for-update", () => {
-    console.log("NOAH GAME controleert op updates...");
+    console.log("OPEN FRONTIER controleert op updates...");
 });
 
 autoUpdater.on("update-available", async (info) => {
@@ -314,11 +314,11 @@ autoUpdater.on("update-available", async (info) => {
         const result = await dialog.showMessageBox(mainWindow, {
             type: "info",
             title: "NEED UPDATE",
-            message: "A new version of NOAH GAME is available!",
+            message: "A new version of OPEN FRONTIER is available!",
             detail:
                 `Installed version: ${app.getVersion()}\n` +
                 `New version: ${info.version}\n\n` +
-                "Would you like to update NOAH GAME now?",
+                "Would you like to update OPEN FRONTIER now?",
             buttons: ["UPDATE NOW", "LATER"],
             defaultId: 0,
             cancelId: 1,
@@ -326,7 +326,7 @@ autoUpdater.on("update-available", async (info) => {
         });
 
         if (result.response === 0) {
-            console.log("NOAH GAME update downloaden...");
+            console.log("OPEN FRONTIER update downloaden...");
 
             downloadInProgress = true;
             errorDialogOpen = false;
@@ -385,8 +385,8 @@ autoUpdater.on("update-downloaded", async (info) => {
         const result = await dialog.showMessageBox(mainWindow, {
             type: "info",
             title: "UPDATE READY",
-            message: "NOAH GAME has been updated!",
-            detail: "Restart NOAH GAME to finish installing the update.",
+            message: "OPEN FRONTIER has been updated!",
+            detail: "Restart OPEN FRONTIER to finish installing the update.",
             buttons: ["RESTART NOW", "LATER"],
             defaultId: 0,
             cancelId: 1,
@@ -416,7 +416,7 @@ autoUpdater.on("error", (error) => {
 app.whenReady().then(() => {
     createWindow();
 
-    console.log("NOAH GAME gestart.");
+    console.log("OPEN FRONTIER gestart.");
     console.log("Versie:", app.getVersion());
     console.log("Is packaged:", app.isPackaged);
     console.log("Cachemap:", cachePath);

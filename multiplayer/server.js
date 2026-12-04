@@ -9,6 +9,12 @@ const DAMAGE_PER_HIT = 25;
 const DAMAGE_COOLDOWN = 180;
 const MAX_DAMAGE_DISTANCE = 120;
 
+const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+const SUPABASE_SERVICE_ROLE_KEY =
+    process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+
+const AUTH_TIMEOUT = 10000;
+
 const rooms = new Map();
 
 let nextRoomId = 1;
@@ -21,12 +27,17 @@ const server = http.createServer((req, res) => {
 
     res.end(JSON.stringify({
         status: "online",
-        game: "NOAH GAME Multiplayer",
-        rooms: rooms.size
+        game: "OPEN FRONTIER Multiplayer",
+        rooms: rooms.size,
+        authenticationConfigured:
+            Boolean(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY)
     }));
 });
 
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({
+    server,
+    maxPayload: 16 * 1024
+});
 
 function send(socket, data) {
     if (socket.readyState === WebSocket.OPEN) {
@@ -40,6 +51,133 @@ function broadcast(room, data, excludedSocket = null) {
             send(player.socket, data);
         }
     }
+}
+
+async function supabaseRequest(path, options = {}) {
+    const response = await fetch(`${SUPABASE_URL}${path}`, {
+        ...options,
+        headers: {
+            apikey: SUPABASE_SERVICE_ROLE_KEY,
+            ...options.headers
+        }
+    });
+
+    const text = await response.text();
+
+    let data = null;
+
+    try {
+        data = text ? JSON.parse(text) : null;
+    } catch {
+        data = text;
+    }
+
+    if (!response.ok) {
+        throw new Error(
+            `Supabase error ${response.status}: ${text}`
+        );
+    }
+
+    return data;
+}
+
+async function verifyAccount(accessToken) {
+    if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+        throw new Error("Supabase server configuration ontbreekt.");
+    }
+
+    if (
+        typeof accessToken !== "string" ||
+        accessToken.length < 20 ||
+        accessToken.length > 10000
+    ) {
+        throw new Error("Ongeldig toegangstoken.");
+    }
+
+    const response = await fetch(
+        `${SUPABASE_URL}/auth/v1/user`,
+        {
+            headers: {
+                apikey: SUPABASE_SERVICE_ROLE_KEY,
+                Authorization: `Bearer ${accessToken}`
+            }
+        }
+    );
+
+    if (!response.ok) {
+        throw new Error("Supabase heeft het account niet goedgekeurd.");
+    }
+
+    const user = await response.json();
+
+    if (!user || typeof user.id !== "string") {
+        throw new Error("Account kon niet worden gecontroleerd.");
+    }
+
+    return user;
+}
+
+function createUsername(user) {
+    const metadata = user.user_metadata || {};
+
+    const original =
+        metadata.full_name ||
+        metadata.name ||
+        user.email?.split("@")[0] ||
+        "Player";
+
+    const base = String(original)
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9_]/g, "")
+        .slice(0, 15) || "Player";
+
+    const suffix = user.id.replace(/-/g, "").slice(0, 8);
+
+    return `${base}_${suffix}`;
+}
+
+async function getOrCreateProfile(user) {
+    const profilePath =
+        `/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}` +
+        `&select=id,username,coins,xp,level&limit=1`;
+
+    const existing = await supabaseRequest(profilePath, {
+        headers: {
+            Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
+        }
+    });
+
+    if (Array.isArray(existing) && existing.length > 0) {
+        return existing[0];
+    }
+
+    const profile = {
+        id: user.id,
+        username: createUsername(user),
+        coins: 0,
+        xp: 0,
+        level: 1
+    };
+
+    const created = await supabaseRequest(
+        "/rest/v1/profiles",
+        {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+                "Content-Type": "application/json",
+                Prefer: "return=representation"
+            },
+            body: JSON.stringify(profile)
+        }
+    );
+
+    if (!Array.isArray(created) || !created[0]) {
+        throw new Error("Profiel kon niet worden aangemaakt.");
+    }
+
+    return created[0];
 }
 
 function findRoom() {
@@ -86,18 +224,20 @@ function removePlayer(socket) {
     socket.playerId = null;
 }
 
-wss.on("connection", (socket) => {
+function joinRoom(socket, user, profile) {
     const room = findRoom();
     const playerId = `player-${nextPlayerId++}`;
 
     socket.room = room;
     socket.playerId = playerId;
+    socket.accountId = user.id;
 
     const existingPlayers = [];
 
     for (const player of room.players.values()) {
         existingPlayers.push({
             id: player.id,
+            username: player.username,
             x: player.x,
             y: player.y,
             z: player.z,
@@ -110,6 +250,8 @@ wss.on("connection", (socket) => {
 
     const player = {
         id: playerId,
+        accountId: user.id,
+        username: profile.username,
         socket,
 
         x: 0,
@@ -134,12 +276,20 @@ wss.on("connection", (socket) => {
         maxPlayers: MAX_PLAYERS,
         health: player.health,
         alive: player.alive,
+        username: profile.username,
+        profile: {
+            username: profile.username,
+            coins: profile.coins,
+            xp: profile.xp,
+            level: profile.level
+        },
         players: existingPlayers
     });
 
     broadcast(room, {
         type: "player-joined",
         id: playerId,
+        username: profile.username,
         x: player.x,
         y: player.y,
         z: player.z,
@@ -150,10 +300,24 @@ wss.on("connection", (socket) => {
     }, socket);
 
     console.log(
-        `${playerId} is verbonden met ${room.id} (${room.players.size}/${MAX_PLAYERS})`
+        `${profile.username} (${playerId}) is verbonden met ` +
+        `${room.id} (${room.players.size}/${MAX_PLAYERS})`
     );
+}
 
-    socket.on("message", (rawMessage) => {
+wss.on("connection", (socket) => {
+    socket.authenticated = false;
+    socket.authenticating = false;
+    socket.room = null;
+    socket.playerId = null;
+
+    const authTimer = setTimeout(() => {
+        if (!socket.authenticated) {
+            socket.close(4401, "Authenticatie vereist");
+        }
+    }, AUTH_TIMEOUT);
+
+    socket.on("message", async (rawMessage) => {
         let data;
 
         try {
@@ -161,6 +325,47 @@ wss.on("connection", (socket) => {
         } catch {
             return;
         }
+
+        // AUTHENTICATIE: verplicht vóór toegang tot een room.
+        if (!socket.authenticated) {
+            if (
+                data.type !== "authenticate" ||
+                socket.authenticating
+            ) {
+                socket.close(4401, "Eerst inloggen");
+                return;
+            }
+
+            socket.authenticating = true;
+
+            try {
+                const user = await verifyAccount(data.accessToken);
+                const profile = await getOrCreateProfile(user);
+
+                if (socket.readyState !== WebSocket.OPEN) return;
+
+                socket.authenticated = true;
+                clearTimeout(authTimer);
+
+                joinRoom(socket, user, profile);
+            } catch (error) {
+                console.error("Login mislukt:", error.message);
+
+                send(socket, {
+                    type: "auth-error",
+                    message: "Inloggen mislukt. Probeer opnieuw."
+                });
+
+                socket.close(4401, "Login mislukt");
+            }
+
+            return;
+        }
+
+        const room = socket.room;
+        const playerId = socket.playerId;
+
+        if (!room || !playerId) return;
 
         const currentPlayer = room.players.get(playerId);
 
@@ -230,7 +435,6 @@ wss.on("connection", (socket) => {
         // DAMAGE
         if (data.type === "damage") {
             if (!currentPlayer.alive) return;
-
             if (typeof data.targetId !== "string") return;
 
             const target = room.players.get(data.targetId);
@@ -267,7 +471,6 @@ wss.on("connection", (socket) => {
                 target.health - DAMAGE_PER_HIT
             );
 
-            // Nieuw damage-event voor schadegetallen en health.
             broadcast(room, {
                 type: "player-damaged",
                 id: target.id,
@@ -276,7 +479,6 @@ wss.on("connection", (socket) => {
                 maxHealth: MAX_HEALTH
             });
 
-            // Behoud ook het bestaande health-event.
             broadcast(room, {
                 type: "player-health",
                 id: target.id,
@@ -288,7 +490,6 @@ wss.on("connection", (socket) => {
                 `${playerId} raakte ${target.id}. HP: ${target.health}`
             );
 
-            // DEATH
             if (target.health <= 0) {
                 target.alive = false;
 
@@ -304,12 +505,19 @@ wss.on("connection", (socket) => {
         }
     });
 
-    socket.on("close", () => removePlayer(socket));
-    socket.on("error", () => removePlayer(socket));
+    socket.on("close", () => {
+        clearTimeout(authTimer);
+        removePlayer(socket);
+    });
+
+    socket.on("error", () => {
+        clearTimeout(authTimer);
+        removePlayer(socket);
+    });
 });
 
 server.listen(PORT, "0.0.0.0", () => {
     console.log(
-        `NOAH GAME Multiplayer draait op poort ${PORT}`
+        `OPEN FRONTIER Multiplayer draait op poort ${PORT}`
     );
 });

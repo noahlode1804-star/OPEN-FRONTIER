@@ -18,6 +18,115 @@
             display: flex !important;
         }
 
+        /* GOOGLE LOGIN */
+        #login-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 10000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background:
+                radial-gradient(circle at 50% 40%, #102d4c 0%, #050a13 65%);
+            font-family: Arial, Helvetica, sans-serif;
+            color: white;
+        }
+
+        .login-card {
+            width: min(440px, 100%);
+            padding: 45px 35px;
+            text-align: center;
+            background: #081426;
+            border: 1px solid #35d9ff55;
+            box-shadow: 0 0 60px #168cff22;
+            border-radius: 12px;
+        }
+
+        .login-logo {
+            width: 76px;
+            height: 76px;
+            display: grid;
+            place-items: center;
+            margin: 0 auto 25px;
+            background: linear-gradient(145deg, #167ad0, #071c35);
+            border: 2px solid #35d9ff;
+            box-shadow: 0 0 35px #168cff66;
+            font-size: 35px;
+            font-weight: 900;
+            font-style: italic;
+        }
+
+        .login-title {
+            margin: 0;
+            font-size: 27px;
+            font-weight: 900;
+            letter-spacing: 3px;
+        }
+
+        .login-subtitle {
+            margin: 12px 0 30px;
+            color: #8ca9c3;
+            font-size: 11px;
+            letter-spacing: 2px;
+        }
+
+        #google-login {
+            width: 100%;
+            min-height: 52px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 13px;
+            border: 1px solid #35d9ff;
+            border-radius: 5px;
+            background: linear-gradient(90deg, #126cc0, #168cff);
+            color: white;
+            font-size: 12px;
+            font-weight: 900;
+            letter-spacing: 1.5px;
+            cursor: pointer;
+            transition: 0.2s ease;
+        }
+
+        #google-login:hover {
+            box-shadow: 0 0 25px #168cff88;
+            transform: translateY(-2px);
+        }
+
+        #google-login:disabled {
+            opacity: 0.55;
+            cursor: wait;
+            transform: none;
+        }
+
+        .google-icon {
+            width: 21px;
+            height: 21px;
+            display: grid;
+            place-items: center;
+            border-radius: 50%;
+            background: white;
+            color: #4285f4;
+            font-size: 15px;
+            font-weight: bold;
+        }
+
+        #login-status {
+            min-height: 18px;
+            margin-top: 20px;
+            color: #9bb6cc;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+
+        .login-footer {
+            margin-top: 30px;
+            color: #52677e;
+            font-size: 9px;
+            letter-spacing: 2px;
+        }
+
         #noah-loading {
             position: fixed;
             inset: 0;
@@ -185,8 +294,34 @@
         <div class="loading-message">GENERATING ISLAND...</div>
     </div>
 
+    <!-- GOOGLE LOGIN -->
+    <div id="login-screen">
+        <div class="login-card">
+            <div class="login-logo">OF</div>
+
+            <h1 class="login-title">OPEN FRONTIER</h1>
+
+            <p class="login-subtitle">
+                SIGN IN TO ENTER THE BATTLEFIELD
+            </p>
+
+            <button id="google-login">
+                <span class="google-icon">G</span>
+                SIGN IN WITH GOOGLE
+            </button>
+
+            <div id="login-status">
+                Sign in to continue.
+            </div>
+
+            <div class="login-footer">
+                OPEN FRONTIER ACCOUNT SYSTEM
+            </div>
+        </div>
+    </div>
+
     <!-- MAIN MENU -->
-    <div id="start">
+    <div id="start" style="display: none;">
         <div class="background-grid"></div>
         <div class="background-glow glow-one"></div>
         <div class="background-glow glow-two"></div>
@@ -341,7 +476,37 @@
     </div>
 
     <script type="module">
+        import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+        // ========================================
+        // SUPABASE CONFIGURATIE
+        // ========================================
+
+        const SUPABASE_URL = "https://qiboindeyxzrdceltsau.supabase.co";
+        const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_6atwg3b2yR2XSfCDPb5DZw_SvCPln8Z";
+
+        const supabase = createClient(
+            SUPABASE_URL,
+            SUPABASE_PUBLISHABLE_KEY,
+            {
+                auth: {
+                    persistSession: true,
+                    autoRefreshToken: true,
+                    detectSessionInUrl: false,
+                    flowType: "pkce"
+                }
+            }
+        );
+
+        // ========================================
+        // ELEMENTEN
+        // ========================================
+
         const menu = document.getElementById("start");
+        const loginScreen = document.getElementById("login-screen");
+        const loginButton = document.getElementById("google-login");
+        const loginStatus = document.getElementById("login-status");
+
         const playButton = document.getElementById("play");
         const status = document.getElementById("status");
         const loadingScreen = document.getElementById("noah-loading");
@@ -354,13 +519,192 @@
         const effectsToggle = document.getElementById("effects-toggle");
         const glowSlider = document.getElementById("glow-slider");
 
+        let currentSession = null;
+
+        // ========================================
+        // LOGIN STATUS
+        // ========================================
+
+        function showLoggedIn(session) {
+            if (!session || !session.access_token) {
+                currentSession = null;
+                menu.style.display = "none";
+                loginScreen.style.display = "flex";
+                return;
+            }
+
+            currentSession = session;
+
+            loginScreen.style.display = "none";
+            menu.style.removeProperty("display");
+
+            console.log(
+                "OPEN FRONTIER account ingelogd:",
+                session.user?.id
+            );
+        }
+
+        // ========================================
+        // GOOGLE LOGIN
+        // ========================================
+
+        loginButton.addEventListener("click", async () => {
+            loginButton.disabled = true;
+            loginStatus.textContent = "Opening Google login...";
+
+            try {
+                const { data, error } =
+                    await supabase.auth.signInWithOAuth({
+                        provider: "google",
+                        options: {
+                            redirectTo: "open-frontier://auth/callback",
+                            skipBrowserRedirect: true
+                        }
+                    });
+
+                if (error) {
+                    throw error;
+                }
+
+                if (!data?.url) {
+                    throw new Error("Google login URL ontbreekt.");
+                }
+
+                if (
+                    !window.openFrontierAuth ||
+                    typeof window.openFrontierAuth.openAuthUrl !== "function"
+                ) {
+                    throw new Error("Electron login-koppeling ontbreekt.");
+                }
+
+                await window.openFrontierAuth.openAuthUrl(data.url);
+
+                loginStatus.textContent =
+                    "Complete your Google login in your browser.";
+
+            } catch (error) {
+                console.error("Google login error:", error);
+
+                loginStatus.textContent =
+                    "LOGIN ERROR: " + error.message;
+
+                loginButton.disabled = false;
+            }
+        });
+
+        // ========================================
+        // GOOGLE LOGIN CALLBACK
+        // ========================================
+
+        if (
+            !window.openFrontierAuth ||
+            typeof window.openFrontierAuth.onCallback !== "function"
+        ) {
+            loginStatus.textContent =
+                "Login system could not connect to Electron.";
+        } else {
+            window.openFrontierAuth.onCallback(async (callbackUrl) => {
+                try {
+                    loginStatus.textContent = "Completing Google login...";
+
+                    const parsedUrl = new URL(callbackUrl);
+
+                    const errorDescription =
+                        parsedUrl.searchParams.get("error_description") ||
+                        parsedUrl.searchParams.get("error");
+
+                    if (errorDescription) {
+                        throw new Error(errorDescription);
+                    }
+
+                    const code = parsedUrl.searchParams.get("code");
+
+                    if (!code) {
+                        throw new Error("Login code ontbreekt.");
+                    }
+
+                    const { error } =
+                        await supabase.auth.exchangeCodeForSession(code);
+
+                    if (error) {
+                        throw error;
+                    }
+
+                    const { data, error: sessionError } =
+                        await supabase.auth.getSession();
+
+                    if (sessionError) {
+                        throw sessionError;
+                    }
+
+                    if (!data.session) {
+                        throw new Error("Geen geldige sessie ontvangen.");
+                    }
+
+                    showLoggedIn(data.session);
+                    loginButton.disabled = false;
+
+                } catch (error) {
+                    console.error("Login callback error:", error);
+
+                    loginStatus.textContent =
+                        "LOGIN ERROR: " + error.message;
+
+                    loginButton.disabled = false;
+                }
+            });
+        }
+
+        // ========================================
+        // SESSIE HERSTELLEN BIJ OPSTARTEN
+        // ========================================
+
+        async function restoreSession() {
+            try {
+                const { data, error } = await supabase.auth.getSession();
+
+                if (error) {
+                    throw error;
+                }
+
+                if (data.session) {
+                    showLoggedIn(data.session);
+                } else {
+                    showLoggedIn(null);
+                }
+
+            } catch (error) {
+                console.error("Session restore error:", error);
+
+                showLoggedIn(null);
+
+                loginStatus.textContent =
+                    "Could not restore login. Please sign in again.";
+            }
+        }
+
+        supabase.auth.onAuthStateChange((_event, session) => {
+            showLoggedIn(session);
+        });
+
+        await restoreSession();
+
+        // ========================================
         // DONATE CREATOR
+        // ========================================
+
         const donateButton = document.getElementById("donate-button");
 
         donateButton.addEventListener("click", () => {
-            const donationUrl = "https://whydonate.com/donate/donate-to-support-my-game?amount=1&currency=EUR";
+            const donationUrl =
+                "https://whydonate.com/donate/donate-to-support-my-game?amount=1&currency=EUR";
+
             window.open(donationUrl, "_blank", "noopener,noreferrer");
         });
+
+        // ========================================
+        // SETTINGS
+        // ========================================
 
         settingsOpen.addEventListener("click", () => {
             settingsPanel.classList.add("visible");
@@ -393,7 +737,18 @@
             );
         });
 
+        // ========================================
+        // START GAME
+        // ========================================
+
         playButton.addEventListener("click", () => {
+            if (!currentSession?.access_token) {
+                menu.style.display = "none";
+                loginScreen.style.display = "flex";
+                loginStatus.textContent = "Please sign in first.";
+                return;
+            }
+
             playButton.disabled = true;
             status.textContent = "INITIALIZING GAME...";
             loadingScreen.classList.add("visible");
@@ -406,7 +761,7 @@
                         throw new Error("startGame functie ontbreekt");
                     }
 
-                    game.startGame();
+                    game.startGame(currentSession);
 
                     menu.style.display = "none";
                     loadingScreen.classList.remove("visible");

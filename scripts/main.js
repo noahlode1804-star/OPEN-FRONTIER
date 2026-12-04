@@ -1,4 +1,3 @@
-
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
 
 import { createWorld } from './world.js';
@@ -7,7 +6,11 @@ import { createDefaultSkin } from '../skins/player.js';
 
 const MULTIPLAYER_URL = 'wss://noah-gamemultiplayer.onrender.com';
 
-export function startGame() {
+export function startGame(session) {
+    if (!session || typeof session.access_token !== 'string' || !session.access_token) {
+        throw new Error('Je moet ingelogd zijn om OPEN FRONTIER te spelen.');
+    }
+
     const scene = new THREE.Scene();
 
     scene.background = new THREE.Color(0x91b6d0);
@@ -494,6 +497,15 @@ export function startGame() {
 
             multiplayerSocket.addEventListener('open', () => {
                 console.log('Connected to OPEN FRONTIER Multiplayer');
+
+                updateMultiplayerStatus('MULTIPLAYER: AUTHENTICATING...');
+
+                // Stuur het Supabase access token naar de server.
+                // De server controleert dit token voordat matchmaking begint.
+                multiplayerSocket.send(JSON.stringify({
+                    type: 'authenticate',
+                    accessToken: session.access_token
+                }));
             });
 
             multiplayerSocket.addEventListener('message', event => {
@@ -506,6 +518,19 @@ export function startGame() {
                 }
 
                 switch (data.type) {
+                    case 'auth-error':
+                        multiplayerConnected = false;
+                        updateMultiplayerStatus(
+                            'MULTIPLAYER: LOGIN FAILED',
+                            '#ff6b6b'
+                        );
+                        console.error(
+                            'Multiplayer account authenticatie mislukt:',
+                            data.message || data.error || 'Unknown authentication error'
+                        );
+                        multiplayerSocket.close();
+                        break;
+
                     case 'welcome':
                         myPlayerId = data.id;
                         currentRoomId = data.roomId;
@@ -654,8 +679,8 @@ export function startGame() {
     let verticalVelocity = 0;
     let onGround = true;
 
-    const jumpStrength = 0.22;
-    const gravity = 0.012;
+    const jumpStrength = 13.2;
+    const gravity = 43.2;
 
     // WEAPON
     const weapon = createWeapon(camera);
@@ -1503,23 +1528,28 @@ export function startGame() {
     }
 
     // GAME LOOP
+    let lastFrameTime = performance.now();
+
     function animate() {
         requestAnimationFrame(animate);
 
         const now = performance.now();
+        const delta = Math.min((now - lastFrameTime) / 1000, 0.05);
+        lastFrameTime = now;
 
         if (!paused && !dead) {
-            const speed = 0.80;
+            const speed = 48;
+            const step = speed * delta;
 
-            if (keys.w) player.translateZ(-speed);
-            if (keys.s) player.translateZ(speed);
-            if (keys.a) player.translateX(-speed);
-            if (keys.d) player.translateX(speed);
+            if (keys.w) player.translateZ(-step);
+            if (keys.s) player.translateZ(step);
+            if (keys.a) player.translateX(-step);
+            if (keys.d) player.translateX(step);
 
             // GRAVITY AND JUMPING
             if (!onGround) {
-                verticalVelocity -= gravity;
-                player.position.y += verticalVelocity;
+                verticalVelocity -= gravity * delta;
+                player.position.y += verticalVelocity * delta;
 
                 if (player.position.y <= groundHeight) {
                     player.position.y = groundHeight;

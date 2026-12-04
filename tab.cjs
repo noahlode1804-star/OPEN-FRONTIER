@@ -1,8 +1,39 @@
 
-const { app, BrowserWindow, dialog } = require("electron");
+const {
+    app,
+    BrowserWindow,
+    dialog,
+    ipcMain,
+    shell
+} = require("electron");
+
 const path = require("path");
 const fs = require("fs");
 const { autoUpdater } = require("electron-updater");
+
+// Laat de Google-login uitsluitend via de officiële Supabase-authpagina openen.
+ipcMain.handle("open-auth-url", async (_event, url) => {
+    try {
+        if (typeof url !== "string") {
+            throw new Error("Ongeldige login-URL.");
+        }
+
+        const parsed = new URL(url);
+
+        if (
+            parsed.protocol !== "https:" ||
+            parsed.hostname !== "qiboindeyxzrdceltsau.supabase.co"
+        ) {
+            throw new Error("Deze login-URL is niet toegestaan.");
+        }
+
+        await shell.openExternal(parsed.toString());
+        return true;
+    } catch (error) {
+        console.error("Google-login kon niet worden geopend:", error);
+        throw error;
+    }
+});
 
 let mainWindow;
 let progressWindow;
@@ -12,22 +43,123 @@ let checkingForUpdates = false;
 let downloadInProgress = false;
 let errorDialogOpen = false;
 
-// Eigen cachemap voor OPEN FRONTIER.
-const cachePath = path.join(app.getPath("userData"), "Cache");
+let pendingAuthUrl = null;
+
+// ========================================
+// SINGLE INSTANCE + GOOGLE LOGIN PROTOCOL
+// ========================================
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+
+if (!gotSingleInstanceLock) {
+    app.quit();
+} else {
+    app.setAsDefaultProtocolClient("open-frontier");
+
+    function handleAuthDeepLink(url) {
+        try {
+            const parsed = new URL(url);
+
+            if (
+                parsed.protocol !== "open-frontier:" ||
+                parsed.hostname !== "auth" ||
+                parsed.pathname !== "/callback"
+            ) {
+                return;
+            }
+
+            if (
+                !parsed.searchParams.has("code") &&
+                !parsed.searchParams.has("error")
+            ) {
+                return;
+            }
+
+            pendingAuthUrl = url;
+
+            if (mainWindow && !mainWindow.isDestroyed()) {
+                if (mainWindow.webContents.isLoading()) {
+                    return;
+                }
+
+                mainWindow.webContents.send(
+                    "auth-callback",
+                    pendingAuthUrl
+                );
+
+                pendingAuthUrl = null;
+            }
+        } catch (error) {
+            console.error("Ongeldige login callback:", error);
+        }
+    }
+
+    app.on("second-instance", (event, commandLine) => {
+        const authUrl = commandLine.find(argument =>
+            argument.startsWith("open-frontier://")
+        );
+
+        if (authUrl) {
+            handleAuthDeepLink(authUrl);
+        }
+
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            if (mainWindow.isMinimized()) {
+                mainWindow.restore();
+            }
+
+            mainWindow.show();
+            mainWindow.focus();
+        }
+    });
+
+    app.on("open-url", (event, url) => {
+        event.preventDefault();
+        handleAuthDeepLink(url);
+    });
+
+    // Controleer ook de argumenten bij het starten.
+    const startupAuthUrl = process.argv.find(argument =>
+        argument.startsWith("open-frontier://")
+    );
+
+    if (startupAuthUrl) {
+        pendingAuthUrl = startupAuthUrl;
+    }
+}
+
+// ========================================
+// EIGEN CACHEMAP
+// ========================================
+
+const cachePath = path.join(
+    app.getPath("userData"),
+    "Cache"
+);
 
 try {
     fs.mkdirSync(cachePath, { recursive: true });
 
-    app.commandLine.appendSwitch("disk-cache-dir", cachePath);
+    app.commandLine.appendSwitch(
+        "disk-cache-dir",
+        cachePath
+    );
+
     app.commandLine.appendSwitch(
         "gpu-cache-dir",
         path.join(cachePath, "GPUCache")
     );
 } catch (error) {
-    console.error("Cachemap kon niet worden aangemaakt:", error);
+    console.error(
+        "Cachemap kon niet worden aangemaakt:",
+        error
+    );
 }
 
+// ========================================
 // UPDATER INSTELLINGEN
+// ========================================
+
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
 autoUpdater.logger = console;
@@ -47,30 +179,50 @@ function createWindow() {
         autoHideMenuBar: true,
 
         webPreferences: {
+            preload: path.join(__dirname, "preload.js"),
             nodeIntegration: false,
             contextIsolation: true,
             sandbox: true
         }
     });
 
-    mainWindow.webContents.on("before-input-event", (event, input) => {
-        if (input.type === "keyDown" && input.key === "Escape") {
-            event.preventDefault();
+    mainWindow.webContents.on(
+        "before-input-event",
+        (event, input) => {
+            if (
+                input.type === "keyDown" &&
+                input.key === "Escape"
+            ) {
+                event.preventDefault();
 
-            mainWindow.webContents.executeJavaScript(`
-                document.dispatchEvent(
-                    new KeyboardEvent("keydown", {
-                        key: "Escape",
-                        code: "Escape",
-                        bubbles: true,
-                        cancelable: true
-                    })
-                );
-            `).catch(() => {});
+                mainWindow.webContents.executeJavaScript(`
+                    document.dispatchEvent(
+                        new KeyboardEvent("keydown", {
+                            key: "Escape",
+                            code: "Escape",
+                            bubbles: true,
+                            cancelable: true
+                        })
+                    );
+                `).catch(() => {});
+            }
+        }
+    );
+
+    mainWindow.webContents.on("did-finish-load", () => {
+        if (pendingAuthUrl) {
+            mainWindow.webContents.send(
+                "auth-callback",
+                pendingAuthUrl
+            );
+
+            pendingAuthUrl = null;
         }
     });
 
-    mainWindow.loadFile(path.join(__dirname, "index.html"));
+    mainWindow.loadFile(
+        path.join(__dirname, "index.html")
+    );
 }
 
 // ========================================
@@ -78,7 +230,10 @@ function createWindow() {
 // ========================================
 
 function createProgressWindow() {
-    if (progressWindow && !progressWindow.isDestroyed()) {
+    if (
+        progressWindow &&
+        !progressWindow.isDestroyed()
+    ) {
         return;
     }
 
@@ -192,11 +347,15 @@ function createProgressWindow() {
     `;
 
     progressWindow.loadURL(
-        "data:text/html;charset=utf-8," + encodeURIComponent(html)
+        "data:text/html;charset=utf-8," +
+        encodeURIComponent(html)
     );
 
     progressWindow.once("ready-to-show", () => {
-        if (progressWindow && !progressWindow.isDestroyed()) {
+        if (
+            progressWindow &&
+            !progressWindow.isDestroyed()
+        ) {
             progressWindow.show();
         }
     });
@@ -207,13 +366,19 @@ function createProgressWindow() {
 }
 
 function updateProgress(percent) {
-    if (progressWindow && !progressWindow.isDestroyed()) {
+    if (
+        progressWindow &&
+        !progressWindow.isDestroyed()
+    ) {
         progressWindow.webContents.executeJavaScript(`
             window.setProgress(${Number(percent) || 0});
         `).catch(() => {});
     }
 
-    if (mainWindow && !mainWindow.isDestroyed()) {
+    if (
+        mainWindow &&
+        !mainWindow.isDestroyed()
+    ) {
         mainWindow.setProgressBar(
             Math.max(0, Math.min(100, percent)) / 100
         );
@@ -221,13 +386,19 @@ function updateProgress(percent) {
 }
 
 function closeProgressWindow() {
-    if (progressWindow && !progressWindow.isDestroyed()) {
+    if (
+        progressWindow &&
+        !progressWindow.isDestroyed()
+    ) {
         progressWindow.close();
     }
 
     progressWindow = null;
 
-    if (mainWindow && !mainWindow.isDestroyed()) {
+    if (
+        mainWindow &&
+        !mainWindow.isDestroyed()
+    ) {
         mainWindow.setProgressBar(-1);
     }
 }
@@ -237,7 +408,10 @@ function closeProgressWindow() {
 // ========================================
 
 async function showUpdateError(error) {
-    console.error("OPEN FRONTIER UPDATER ERROR:", error);
+    console.error(
+        "OPEN FRONTIER UPDATER ERROR:",
+        error
+    );
 
     if (errorDialogOpen) return;
 
@@ -247,7 +421,10 @@ async function showUpdateError(error) {
     closeProgressWindow();
 
     try {
-        if (mainWindow && !mainWindow.isDestroyed()) {
+        if (
+            mainWindow &&
+            !mainWindow.isDestroyed()
+        ) {
             await dialog.showMessageBox(mainWindow, {
                 type: "error",
                 title: "UPDATE FAILED",
@@ -258,7 +435,10 @@ async function showUpdateError(error) {
             });
         }
     } catch (dialogError) {
-        console.error("Foutmelding kon niet worden getoond:", dialogError);
+        console.error(
+            "Foutmelding kon niet worden getoond:",
+            dialogError
+        );
     } finally {
         errorDialogOpen = false;
     }
@@ -282,14 +462,20 @@ async function checkForUpdates() {
 
     console.log("--------------------------------");
     console.log("OPEN FRONTIER UPDATE CHECK");
-    console.log("Geïnstalleerde versie:", app.getVersion());
+    console.log(
+        "Geïnstalleerde versie:",
+        app.getVersion()
+    );
     console.log("Controleren op nieuwe versie...");
     console.log("--------------------------------");
 
     try {
         await autoUpdater.checkForUpdates();
     } catch (error) {
-        console.error("OPEN FRONTIER update check failed:", error);
+        console.error(
+            "OPEN FRONTIER update check failed:",
+            error
+        );
     } finally {
         checkingForUpdates = false;
     }
@@ -299,107 +485,157 @@ async function checkForUpdates() {
 // UPDATE BESCHIKBAAR
 // ========================================
 
-autoUpdater.on("checking-for-update", () => {
-    console.log("OPEN FRONTIER controleert op updates...");
-});
-
-autoUpdater.on("update-available", async (info) => {
-    console.log("NIEUWE UPDATE GEVONDEN:", info.version);
-
-    if (updateDialogOpen || downloadInProgress) return;
-
-    updateDialogOpen = true;
-
-    try {
-        const result = await dialog.showMessageBox(mainWindow, {
-            type: "info",
-            title: "NEED UPDATE",
-            message: "A new version of OPEN FRONTIER is available!",
-            detail:
-                `Installed version: ${app.getVersion()}\n` +
-                `New version: ${info.version}\n\n` +
-                "Would you like to update OPEN FRONTIER now?",
-            buttons: ["UPDATE NOW", "LATER"],
-            defaultId: 0,
-            cancelId: 1,
-            noLink: true
-        });
-
-        if (result.response === 0) {
-            console.log("OPEN FRONTIER update downloaden...");
-
-            downloadInProgress = true;
-            errorDialogOpen = false;
-
-            createProgressWindow();
-
-            await autoUpdater.downloadUpdate();
-        } else {
-            console.log("Gebruiker heeft update uitgesteld.");
-        }
-    } catch (error) {
-        await showUpdateError(error);
-    } finally {
-        updateDialogOpen = false;
+autoUpdater.on(
+    "checking-for-update",
+    () => {
+        console.log(
+            "OPEN FRONTIER controleert op updates..."
+        );
     }
-});
+);
+
+autoUpdater.on(
+    "update-available",
+    async (info) => {
+        console.log(
+            "NIEUWE UPDATE GEVONDEN:",
+            info.version
+        );
+
+        if (updateDialogOpen || downloadInProgress) return;
+
+        updateDialogOpen = true;
+
+        try {
+            const result = await dialog.showMessageBox(
+                mainWindow,
+                {
+                    type: "info",
+                    title: "NEED UPDATE",
+                    message: "A new version of OPEN FRONTIER is available!",
+                    detail:
+                        `Installed version: ${app.getVersion()}\n` +
+                        `New version: ${info.version}\n\n` +
+                        "Would you like to update OPEN FRONTIER now?",
+                    buttons: ["UPDATE NOW", "LATER"],
+                    defaultId: 0,
+                    cancelId: 1,
+                    noLink: true
+                }
+            );
+
+            if (result.response === 0) {
+                console.log(
+                    "OPEN FRONTIER update downloaden..."
+                );
+
+                downloadInProgress = true;
+                errorDialogOpen = false;
+
+                createProgressWindow();
+
+                await autoUpdater.downloadUpdate();
+            } else {
+                console.log(
+                    "Gebruiker heeft update uitgesteld."
+                );
+            }
+        } catch (error) {
+            await showUpdateError(error);
+        } finally {
+            updateDialogOpen = false;
+        }
+    }
+);
 
 // ========================================
 // GEEN UPDATE
 // ========================================
 
-autoUpdater.on("update-not-available", (info) => {
-    console.log("GEEN NIEUWE UPDATE BESCHIKBAAR.");
-    console.log("Huidige versie:", app.getVersion());
-    console.log("GitHub-versie:", info.version);
-});
+autoUpdater.on(
+    "update-not-available",
+    (info) => {
+        console.log(
+            "GEEN NIEUWE UPDATE BESCHIKBAAR."
+        );
+
+        console.log(
+            "Huidige versie:",
+            app.getVersion()
+        );
+
+        console.log(
+            "GitHub-versie:",
+            info.version
+        );
+    }
+);
 
 // ========================================
 // DOWNLOAD VOORTGANG
 // ========================================
 
-autoUpdater.on("download-progress", (progress) => {
-    const percent = Math.round(progress.percent);
+autoUpdater.on(
+    "download-progress",
+    (progress) => {
+        const percent = Math.round(progress.percent);
 
-    console.log(`Update downloaden: ${percent}%`);
+        console.log(
+            `Update downloaden: ${percent}%`
+        );
 
-    updateProgress(percent);
-});
+        updateProgress(percent);
+    }
+);
 
 // ========================================
 // UPDATE GEDOWNLOAD
 // ========================================
 
-autoUpdater.on("update-downloaded", async (info) => {
-    console.log("UPDATE VOLTOOID:", info.version);
+autoUpdater.on(
+    "update-downloaded",
+    async (info) => {
+        console.log(
+            "UPDATE VOLTOOID:",
+            info.version
+        );
 
-    downloadInProgress = false;
+        downloadInProgress = false;
 
-    updateProgress(100);
+        updateProgress(100);
 
-    await new Promise(resolve => setTimeout(resolve, 500));
+        await new Promise(resolve =>
+            setTimeout(resolve, 500)
+        );
 
-    closeProgressWindow();
+        closeProgressWindow();
 
-    try {
-        const result = await dialog.showMessageBox(mainWindow, {
-            type: "info",
-            title: "UPDATE READY",
-            message: "OPEN FRONTIER has been updated!",
-            detail: "Restart OPEN FRONTIER to finish installing the update.",
-            buttons: ["RESTART NOW", "LATER"],
-            defaultId: 0,
-            cancelId: 1,
-            noLink: true
-        });
+        try {
+            const result = await dialog.showMessageBox(
+                mainWindow,
+                {
+                    type: "info",
+                    title: "UPDATE READY",
+                    message: "OPEN FRONTIER has been updated!",
+                    detail: "Restart OPEN FRONTIER to finish installing the update.",
+                    buttons: ["RESTART NOW", "LATER"],
+                    defaultId: 0,
+                    cancelId: 1,
+                    noLink: true
+                }
+            );
 
-        if (result.response === 0) {
-            autoUpdater.quitAndInstall(false, true);
+            if (result.response === 0) {
+                autoUpdater.quitAndInstall(false, true);
+            }
+        } catch (error) {
+            console.error(
+                "Restartmelding mislukt:",
+                error
+            );
         }
-    } catch (error) {
-        console.error("Restartmelding mislukt:", error);
     }
-});
+);
 
 // ========================================
 // UPDATER FOUTEN
@@ -414,6 +650,8 @@ autoUpdater.on("error", (error) => {
 // ========================================
 
 app.whenReady().then(() => {
+    if (!gotSingleInstanceLock) return;
+
     createWindow();
 
     console.log("OPEN FRONTIER gestart.");

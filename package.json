@@ -1,3 +1,4 @@
+
 {
   "name": "open-frontier",
   "version": "1.0.14",
@@ -8,6 +9,7 @@
     "build": "electron-builder --win nsis --publish never"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.57.0",
     "electron-updater": "^6.6.2"
   },
   "devDependencies": {
@@ -23,6 +25,7 @@
     },
     "files": [
       "tab.cjs",
+      "preload.js",
       "index.html",
       "scripts/**/*",
       "skins/**/*",

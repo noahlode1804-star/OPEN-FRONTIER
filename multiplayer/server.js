@@ -9,6 +9,15 @@ const DAMAGE_PER_HIT = 25;
 const DAMAGE_COOLDOWN = 180;
 const MAX_DAMAGE_DISTANCE = 120;
 
+const VALID_SKINS = new Set([
+    "noah",
+    "kanye",
+    "monkey",
+    "bart"
+]);
+
+const DEFAULT_SKIN = "noah";
+
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SUPABASE_SERVICE_ROLE_KEY =
     process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -51,6 +60,17 @@ function broadcast(room, data, excludedSocket = null) {
             send(player.socket, data);
         }
     }
+}
+
+function normalizeSkinId(skinId) {
+    if (
+        typeof skinId === "string" &&
+        VALID_SKINS.has(skinId)
+    ) {
+        return skinId;
+    }
+
+    return DEFAULT_SKIN;
 }
 
 async function supabaseRequest(path, options = {}) {
@@ -224,7 +244,7 @@ function removePlayer(socket) {
     socket.playerId = null;
 }
 
-function joinRoom(socket, user, profile) {
+function joinRoom(socket, user, profile, skinId) {
     const room = findRoom();
     const playerId = `player-${nextPlayerId++}`;
 
@@ -238,6 +258,7 @@ function joinRoom(socket, user, profile) {
         existingPlayers.push({
             id: player.id,
             username: player.username,
+            skinId: player.skinId,
             x: player.x,
             y: player.y,
             z: player.z,
@@ -253,6 +274,8 @@ function joinRoom(socket, user, profile) {
         accountId: user.id,
         username: profile.username,
         socket,
+
+        skinId: normalizeSkinId(skinId),
 
         x: 0,
         y: 1.7,
@@ -276,6 +299,7 @@ function joinRoom(socket, user, profile) {
         maxPlayers: MAX_PLAYERS,
         health: player.health,
         alive: player.alive,
+        skinId: player.skinId,
         username: profile.username,
         profile: {
             username: profile.username,
@@ -290,6 +314,7 @@ function joinRoom(socket, user, profile) {
         type: "player-joined",
         id: playerId,
         username: profile.username,
+        skinId: player.skinId,
         x: player.x,
         y: player.y,
         z: player.z,
@@ -301,7 +326,8 @@ function joinRoom(socket, user, profile) {
 
     console.log(
         `${profile.username} (${playerId}) is verbonden met ` +
-        `${room.id} (${room.players.size}/${MAX_PLAYERS})`
+        `${room.id} (${room.players.size}/${MAX_PLAYERS}) ` +
+        `[skin: ${player.skinId}]`
     );
 }
 
@@ -326,7 +352,7 @@ wss.on("connection", (socket) => {
             return;
         }
 
-        // AUTHENTICATIE: verplicht vóór toegang tot een room.
+        // AUTHENTICATIE
         if (!socket.authenticated) {
             if (
                 data.type !== "authenticate" ||
@@ -347,7 +373,9 @@ wss.on("connection", (socket) => {
                 socket.authenticated = true;
                 clearTimeout(authTimer);
 
-                joinRoom(socket, user, profile);
+                const skinId = normalizeSkinId(data.skinId);
+
+                joinRoom(socket, user, profile, skinId);
             } catch (error) {
                 console.error("Login mislukt:", error.message);
 
@@ -370,6 +398,27 @@ wss.on("connection", (socket) => {
         const currentPlayer = room.players.get(playerId);
 
         if (!currentPlayer) return;
+
+        // SKIN SELECTIE
+        if (data.type === "skin-select") {
+            const newSkinId = normalizeSkinId(data.skinId);
+
+            if (newSkinId === currentPlayer.skinId) return;
+
+            currentPlayer.skinId = newSkinId;
+
+            broadcast(room, {
+                type: "player-skin-changed",
+                id: playerId,
+                skinId: newSkinId
+            });
+
+            console.log(
+                `${currentPlayer.username} heeft skin veranderd naar ${newSkinId}`
+            );
+
+            return;
+        }
 
         // MOVEMENT
         if (data.type === "move") {

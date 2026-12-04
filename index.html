@@ -27,8 +27,7 @@
             align-items: center;
             justify-content: center;
             padding: 24px;
-            background:
-                radial-gradient(circle at 50% 40%, #102d4c 0%, #050a13 65%);
+            background: radial-gradient(circle at 50% 40%, #102d4c 0%, #050a13 65%);
             font-family: Arial, Helvetica, sans-serif;
             color: white;
         }
@@ -127,6 +126,7 @@
             letter-spacing: 2px;
         }
 
+        /* LOADING SCREEN */
         #noah-loading {
             position: fixed;
             inset: 0;
@@ -225,6 +225,313 @@
         @keyframes loadingProgress {
             0% { transform: translateX(-110%); }
             100% { transform: translateX(260%); }
+        }
+
+        /* =========================
+           SKINS MENU
+        ========================= */
+
+        .skins-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 19;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 25px;
+            background: #020812ed;
+            backdrop-filter: blur(14px);
+            opacity: 0;
+            visibility: hidden;
+            transition: 0.25s;
+        }
+
+        .skins-overlay.visible {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .skins-window {
+            width: min(1050px, 100%);
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 30px;
+            border: 1px solid #3c9fff88;
+            background:
+                radial-gradient(circle at 80% 20%, #12385a66, transparent 40%),
+                linear-gradient(145deg, #11283e, #071321);
+            box-shadow: 0 0 60px #087bff33;
+            transform: translateY(15px);
+            transition: 0.25s;
+        }
+
+        .skins-overlay.visible .skins-window {
+            transform: translateY(0);
+        }
+
+        .skins-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            padding-bottom: 22px;
+            border-bottom: 1px solid #ffffff20;
+        }
+
+        .skins-eyebrow {
+            color: #35d9ff;
+            font-size: 9px;
+            letter-spacing: 3px;
+        }
+
+        .skins-header h2 {
+            margin: 9px 0 0;
+            font-size: 32px;
+            letter-spacing: 4px;
+        }
+
+        .skins-description {
+            margin: 9px 0 0;
+            color: #819bb3;
+            font-size: 12px;
+        }
+
+        .skins-content {
+            display: grid;
+            grid-template-columns: 1fr 1.2fr;
+            gap: 25px;
+            margin-top: 25px;
+        }
+
+        .skins-list {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .skin-card {
+            position: relative;
+            min-height: 150px;
+            padding: 15px;
+            overflow: hidden;
+            text-align: left;
+            color: white;
+            border: 1px solid #34516c;
+            background: linear-gradient(145deg, #172f47, #0b1929);
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .skin-card.available:hover,
+        .skin-card.available.selected {
+            border-color: #35d9ff;
+            box-shadow: inset 0 0 25px #168cff22, 0 0 15px #168cff22;
+            transform: translateY(-2px);
+        }
+
+        .skin-card.locked {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        .skin-card-figure {
+            height: 75px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 48px;
+            filter: drop-shadow(0 0 12px #35d9ff55);
+        }
+
+        .skin-card-name {
+            margin-top: 8px;
+            font-size: 12px;
+            font-weight: 900;
+            letter-spacing: 1.5px;
+        }
+
+        .skin-card-status {
+            margin-top: 5px;
+            color: #35d9ff;
+            font-size: 8px;
+            font-weight: bold;
+            letter-spacing: 1.5px;
+        }
+
+        .skin-card.locked .skin-card-status {
+            color: #8293a5;
+        }
+
+        .skin-card.selected::after {
+            content: "SELECTED";
+            position: absolute;
+            top: 9px;
+            right: 9px;
+            padding: 5px 7px;
+            color: #061421;
+            background: #35d9ff;
+            font-size: 7px;
+            font-weight: 900;
+            letter-spacing: 1px;
+        }
+
+        .skin-preview {
+            min-height: 335px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 25px;
+            border: 1px solid #31516e;
+            background:
+                radial-gradient(circle at center, #16436a66, transparent 65%),
+                #081727;
+        }
+
+        .preview-label {
+            align-self: flex-start;
+            color: #7e9bb5;
+            font-size: 9px;
+            letter-spacing: 2px;
+        }
+
+        .preview-character {
+            width: 125px;
+            height: 155px;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 15px 0;
+        }
+
+        .preview-character::before {
+            content: "";
+            position: absolute;
+            bottom: 0;
+            width: 115px;
+            height: 18px;
+            border-radius: 50%;
+            background: #168cff44;
+            filter: blur(12px);
+        }
+
+        .preview-avatar {
+            position: relative;
+            z-index: 1;
+            font-size: 105px;
+            filter: drop-shadow(0 0 20px #35d9ff66);
+        }
+
+        .preview-skin-name {
+            margin-top: 5px;
+            color: white;
+            font-size: 19px;
+            font-weight: 900;
+            letter-spacing: 2px;
+        }
+
+        .preview-skin-description {
+            margin-top: 8px;
+            color: #819bb3;
+            font-size: 11px;
+            text-align: center;
+        }
+
+        .equip-button {
+            width: 100%;
+            max-width: 260px;
+            height: 45px;
+            margin-top: 22px;
+            color: white;
+            border: 1px solid #35d9ff;
+            background: linear-gradient(100deg, #0878d7, #1452a1);
+            font-size: 10px;
+            font-weight: 900;
+            letter-spacing: 2px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .equip-button:hover:not(:disabled) {
+            background: linear-gradient(100deg, #149cff, #1769ca);
+            box-shadow: 0 0 22px #168cff66;
+        }
+
+        .equip-button:disabled {
+            opacity: 0.6;
+            cursor: default;
+        }
+
+        .skins-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            margin-top: 23px;
+            padding-top: 17px;
+            border-top: 1px solid #ffffff20;
+        }
+
+        .skins-footer span {
+            color: #69839c;
+            font-size: 9px;
+            letter-spacing: 1px;
+        }
+
+        .skins-back-button {
+            padding: 11px 20px;
+            color: #d6eaff;
+            border: 1px solid #55748e;
+            background: #152d43;
+            font-size: 10px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            cursor: pointer;
+        }
+
+        .skins-back-button:hover {
+            color: white;
+            border-color: #35d9ff;
+        }
+
+        @media (max-width: 700px) {
+            .skins-content {
+                grid-template-columns: 1fr;
+            }
+
+            .skin-preview {
+                min-height: 280px;
+                grid-row: 1;
+            }
+
+            .skins-window {
+                padding: 20px;
+            }
+        }
+
+        @media (max-width: 420px) {
+            .skins-overlay {
+                padding: 10px;
+            }
+
+            .skins-header h2 {
+                font-size: 25px;
+            }
+
+            .skins-list {
+                gap: 8px;
+            }
+
+            .skin-card {
+                min-height: 130px;
+                padding: 10px;
+            }
+
+            .skin-card-figure {
+                height: 65px;
+                font-size: 40px;
+            }
         }
     </style>
 </head>
@@ -366,6 +673,12 @@
                         <span class="button-arrow">↗</span>
                     </button>
 
+                    <!-- NIEUWE SKINS KNOP -->
+                    <button id="skins-open" class="settings-button">
+                        <span>✦</span>
+                        SKINS
+                    </button>
+
                     <button id="settings-open" class="settings-button">
                         <span>⚙</span>
                         SETTINGS
@@ -425,6 +738,98 @@
             <span>DESIGNED FOR THE NEXT LEVEL</span>
             <span>VERSION 1</span>
         </footer>
+
+        <!-- SKINS PANEL -->
+        <div id="skins-panel" class="skins-overlay">
+            <div class="skins-window">
+
+                <div class="skins-header">
+                    <div>
+                        <div class="skins-eyebrow">PLAYER CUSTOMIZATION</div>
+                        <h2>SELECT YOUR SKIN</h2>
+                        <p class="skins-description">
+                            Choose your character before entering the battlefield.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="skins-content">
+
+                    <!-- SKINS OVERZICHT -->
+                    <div class="skins-list">
+
+                        <button
+                            class="skin-card available selected"
+                            data-skin="noah"
+                            type="button"
+                        >
+                            <div class="skin-card-figure">🧑🏻</div>
+                            <div class="skin-card-name">NOAH ADVANCED</div>
+                            <div class="skin-card-status">AVAILABLE</div>
+                        </button>
+
+                        <div class="skin-card locked">
+                            <div class="skin-card-figure">🕶️</div>
+                            <div class="skin-card-name">KANYE</div>
+                            <div class="skin-card-status">COMING SOON</div>
+                        </div>
+
+                        <div class="skin-card locked">
+                            <div class="skin-card-figure">🐒</div>
+                            <div class="skin-card-name">MONKEY</div>
+                            <div class="skin-card-status">COMING SOON</div>
+                        </div>
+
+                        <div class="skin-card locked">
+                            <div class="skin-card-figure">🟡</div>
+                            <div class="skin-card-name">BART SIMPSON</div>
+                            <div class="skin-card-status">COMING SOON</div>
+                        </div>
+
+                    </div>
+
+                    <!-- SKIN PREVIEW -->
+                    <div class="skin-preview">
+                        <div class="preview-label">CHARACTER PREVIEW</div>
+
+                        <div class="preview-character">
+                            <div class="preview-avatar" id="preview-avatar">🧑🏻</div>
+                        </div>
+
+                        <div class="preview-skin-name" id="preview-skin-name">
+                            NOAH ADVANCED
+                        </div>
+
+                        <div class="preview-skin-description" id="preview-skin-description">
+                            Your original OPEN FRONTIER character.
+                        </div>
+
+                        <button
+                            id="equip-skin"
+                            class="equip-button"
+                            type="button"
+                            disabled
+                        >
+                            CURRENTLY EQUIPPED
+                        </button>
+                    </div>
+
+                </div>
+
+                <div class="skins-footer">
+                    <span>OPEN FRONTIER / PLAYER SKINS</span>
+
+                    <button
+                        id="skins-close"
+                        class="skins-back-button"
+                        type="button"
+                    >
+                        ← BACK TO MENU
+                    </button>
+                </div>
+
+            </div>
+        </div>
 
         <!-- SETTINGS -->
         <div id="settings-panel" class="settings-overlay">
@@ -518,6 +923,16 @@
 
         const effectsToggle = document.getElementById("effects-toggle");
         const glowSlider = document.getElementById("glow-slider");
+
+        // SKINS ELEMENTEN
+        const skinsPanel = document.getElementById("skins-panel");
+        const skinsOpen = document.getElementById("skins-open");
+        const skinsClose = document.getElementById("skins-close");
+        const equipSkinButton = document.getElementById("equip-skin");
+
+        const previewAvatar = document.getElementById("preview-avatar");
+        const previewSkinName = document.getElementById("preview-skin-name");
+        const previewSkinDescription = document.getElementById("preview-skin-description");
 
         let currentSession = null;
 
@@ -736,6 +1151,92 @@
                 glowSlider.value / 100
             );
         });
+
+        // ========================================
+        // SKINS SYSTEEM - EERSTE VERSIE
+        // ========================================
+
+        const availableSkins = {
+            noah: {
+                name: "NOAH ADVANCED",
+                avatar: "🧑🏻",
+                description: "Your original OPEN FRONTIER character."
+            }
+        };
+
+        let selectedSkin = "noah";
+
+        try {
+            const savedSkin = localStorage.getItem("openFrontierSkin");
+
+            if (savedSkin && availableSkins[savedSkin]) {
+                selectedSkin = savedSkin;
+            }
+        } catch (error) {
+            console.warn("Skin preference kon niet worden geladen:", error);
+        }
+
+        function updateSkinPreview() {
+            const skin = availableSkins[selectedSkin];
+
+            if (!skin) return;
+
+            previewAvatar.textContent = skin.avatar;
+            previewSkinName.textContent = skin.name;
+            previewSkinDescription.textContent = skin.description;
+
+            equipSkinButton.textContent = "CURRENTLY EQUIPPED";
+            equipSkinButton.disabled = true;
+
+            document.querySelectorAll(".skin-card[data-skin]").forEach(card => {
+                card.classList.toggle(
+                    "selected",
+                    card.dataset.skin === selectedSkin
+                );
+            });
+        }
+
+        skinsOpen.addEventListener("click", () => {
+            updateSkinPreview();
+            skinsPanel.classList.add("visible");
+        });
+
+        function closeSkins() {
+            skinsPanel.classList.remove("visible");
+        }
+
+        skinsClose.addEventListener("click", closeSkins);
+
+        skinsPanel.addEventListener("click", event => {
+            if (event.target === skinsPanel) {
+                closeSkins();
+            }
+        });
+
+        document.querySelectorAll(".skin-card.available").forEach(card => {
+            card.addEventListener("click", () => {
+                const skinId = card.dataset.skin;
+
+                if (!availableSkins[skinId]) return;
+
+                selectedSkin = skinId;
+                updateSkinPreview();
+            });
+        });
+
+        equipSkinButton.addEventListener("click", () => {
+            if (!availableSkins[selectedSkin]) return;
+
+            try {
+                localStorage.setItem("openFrontierSkin", selectedSkin);
+            } catch (error) {
+                console.warn("Skin kon niet worden opgeslagen:", error);
+            }
+
+            updateSkinPreview();
+        });
+
+        updateSkinPreview();
 
         // ========================================
         // START GAME

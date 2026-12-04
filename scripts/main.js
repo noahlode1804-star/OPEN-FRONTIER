@@ -1,3 +1,4 @@
+
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
 
 import { createWorld } from './world.js';
@@ -6,10 +7,31 @@ import { createDefaultSkin } from '../skins/player.js';
 
 const MULTIPLAYER_URL = 'wss://noah-gamemultiplayer.onrender.com';
 
+const VALID_SKIN_IDS = new Set([
+    'noah',
+    'kanye',
+    'monkey',
+    'bart'
+]);
+
+function getSelectedSkinId() {
+    try {
+        const skinId = localStorage.getItem('openFrontierSkin');
+
+        return VALID_SKIN_IDS.has(skinId)
+            ? skinId
+            : 'noah';
+    } catch {
+        return 'noah';
+    }
+}
+
 export function startGame(session) {
     if (!session || typeof session.access_token !== 'string' || !session.access_token) {
         throw new Error('Je moet ingelogd zijn om OPEN FRONTIER te spelen.');
     }
+
+    const selectedSkinId = getSelectedSkinId();
 
     const scene = new THREE.Scene();
 
@@ -387,7 +409,7 @@ export function startGame(session) {
     }
 
     // REMOTE PLAYER MODEL
-    function createRemotePlayer(id) {
+    function createRemotePlayer(id, skinId = 'noah') {
         if (remotePlayers.has(id)) {
             return remotePlayers.get(id);
         }
@@ -414,6 +436,7 @@ export function startGame(session) {
 
         const remote = {
             id,
+            skinId: VALID_SKIN_IDS.has(skinId) ? skinId : 'noah',
             character,
             weapon: remoteWeapon,
             targetPosition: new THREE.Vector3(0, 0, 0),
@@ -432,7 +455,12 @@ export function startGame(session) {
     }
 
     function updateRemotePlayer(id, data) {
-        const remote = remotePlayers.get(id) || createRemotePlayer(id);
+        const remote = remotePlayers.get(id) ||
+            createRemotePlayer(id, data.skinId);
+
+        if (VALID_SKIN_IDS.has(data.skinId)) {
+            remote.skinId = data.skinId;
+        }
 
         if (!remote.alive) return;
 
@@ -500,11 +528,11 @@ export function startGame(session) {
 
                 updateMultiplayerStatus('MULTIPLAYER: AUTHENTICATING...');
 
-                // Stuur het Supabase access token naar de server.
-                // De server controleert dit token voordat matchmaking begint.
+                // Stuur het Supabase access token en de geselecteerde skin.
                 multiplayerSocket.send(JSON.stringify({
                     type: 'authenticate',
-                    accessToken: session.access_token
+                    accessToken: session.access_token,
+                    skinId: selectedSkinId
                 }));
             });
 
@@ -553,6 +581,7 @@ export function startGame(session) {
 
                         console.log('Multiplayer room:', currentRoomId);
                         console.log('Mijn speler:', myPlayerId);
+                        console.log('Mijn skin:', selectedSkinId);
                         break;
 
                     case 'player-joined':
@@ -571,6 +600,20 @@ export function startGame(session) {
                             updateRemotePlayer(data.id, data);
                         }
                         break;
+
+                    case 'player-skin-changed': {
+                        const remote = remotePlayers.get(data.id);
+
+                        if (remote && VALID_SKIN_IDS.has(data.skinId)) {
+                            remote.skinId = data.skinId;
+
+                            console.log(
+                                `Speler ${data.id} heeft skin ${data.skinId} geselecteerd.`
+                            );
+                        }
+
+                        break;
+                    }
 
                     case 'player-shot': {
                         const remote = remotePlayers.get(data.id);

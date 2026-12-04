@@ -1,4 +1,3 @@
-
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
 
 import { createWorld } from './world.js';
@@ -35,8 +34,9 @@ export function startGame(session) {
 
     const scene = new THREE.Scene();
 
-    scene.background = new THREE.Color(0x91b6d0);
-    scene.fog = new THREE.FogExp2(0x91b6d0, 0.00045);
+    // ===== FORTNITE-STIJL LUCHT + FOG =====
+    scene.background = new THREE.Color(0x8fc9ff);
+    scene.fog = new THREE.FogExp2(0x8fc9ff, 0.00035);
 
     const camera = new THREE.PerspectiveCamera(
         75, window.innerWidth / window.innerHeight, 0.1, 2600
@@ -52,14 +52,16 @@ export function startGame(session) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
+
+    // ===== FORTNITE-STIJL TONE MAPPING =====
+    renderer.toneMapping = THREE.LinearToneMapping;
+    renderer.toneMappingExposure = 1.25;
 
     document.body.appendChild(renderer.domElement);
 
-    // LIGHTING
-    const sunlight = new THREE.DirectionalLight(0xffe8c8, 3.2);
-    sunlight.position.set(-250, 320, 180);
+    // ===== FORTNITE-STIJL LICHTEN =====
+    const sunlight = new THREE.DirectionalLight(0xfff2d6, 3.5);
+    sunlight.position.set(-250, 380, 180);
     sunlight.castShadow = true;
     sunlight.shadow.mapSize.set(4096, 4096);
     sunlight.shadow.camera.left = -500;
@@ -67,11 +69,12 @@ export function startGame(session) {
     sunlight.shadow.camera.top = 500;
     sunlight.shadow.camera.bottom = -500;
     sunlight.shadow.normalBias = 0.035;
+    sunlight.shadow.radius = 4;
     scene.add(sunlight);
 
-    scene.add(new THREE.HemisphereLight(0xc9e4ff, 0x46552d, 1.6));
+    scene.add(new THREE.HemisphereLight(0xcfeaff, 0x6a8c4a, 2.2));
 
-    const fillLight = new THREE.DirectionalLight(0x8abaff, 0.7);
+    const fillLight = new THREE.DirectionalLight(0x9cc8ff, 1.0);
     fillLight.position.set(200, 120, -180);
     scene.add(fillLight);
 
@@ -528,7 +531,6 @@ export function startGame(session) {
 
                 updateMultiplayerStatus('MULTIPLAYER: AUTHENTICATING...');
 
-                // Stuur het Supabase access token en de geselecteerde skin.
                 multiplayerSocket.send(JSON.stringify({
                     type: 'authenticate',
                     accessToken: session.access_token,
@@ -1428,7 +1430,6 @@ export function startGame(session) {
         flashUntil = now + 65;
         recoil = Math.min(recoil + 0.11, 0.25);
 
-        // Laat andere spelers zien dat deze speler schiet.
         if (
             multiplayerConnected &&
             multiplayerSocket &&
@@ -1589,7 +1590,6 @@ export function startGame(session) {
             if (keys.a) player.translateX(-step);
             if (keys.d) player.translateX(step);
 
-            // GRAVITY AND JUMPING
             if (!onGround) {
                 verticalVelocity -= gravity * delta;
                 player.position.y += verticalVelocity * delta;
@@ -1618,7 +1618,6 @@ export function startGame(session) {
 
             if (now > flashUntil) muzzleFlash.visible = false;
 
-            // SEND POSITION TO SERVER
             networkSendTimer += 1;
 
             if (
@@ -1640,14 +1639,11 @@ export function startGame(session) {
             }
         }
 
-        // Deze animaties blijven ook werken als jij pauzeert.
         updateRemotePlayers(now);
 
-        // DAMAGE NUMBERS
         camera.updateMatrixWorld();
         updateDamageNumbers(now);
 
-        // REMOVE EXPIRED EFFECTS
         for (let i = effects.length - 1; i >= 0; i--) {
             if (now >= effects[i].expires) {
                 scene.remove(effects[i].object);

@@ -1857,4 +1857,3 @@ export function startGame(session) {
             window.innerHeight
         );
     });
-}

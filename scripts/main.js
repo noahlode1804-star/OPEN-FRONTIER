@@ -129,6 +129,7 @@ export function startGame(session) {
 
     let health = MAX_HEALTH;
     let dead = false;
+    const matchStartedAt = performance.now();
 
     const healthStyle = document.createElement('style');
 
@@ -185,53 +186,198 @@ export function startGame(session) {
             display: none;
             align-items: center;
             justify-content: center;
-            flex-direction: column;
+            padding: 24px;
+            overflow: hidden;
             background:
-                radial-gradient(ellipse at center, #54131caa, #03060df5 75%);
-            backdrop-filter: blur(8px);
+                radial-gradient(ellipse at 50% 42%, #8d172533 0%, transparent 48%),
+                linear-gradient(135deg, #050911f5 0%, #100b14f7 55%, #050911f7 100%);
+            backdrop-filter: blur(10px);
             font-family: Arial, Helvetica, sans-serif;
+            box-sizing: border-box;
         }
+
+        #noah-death-screen::before,
+        #noah-death-screen::after {
+            content: "";
+            position: absolute;
+            width: 70vw;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, #ff405766, transparent);
+            transform: rotate(-24deg);
+            pointer-events: none;
+        }
+
+        #noah-death-screen::before { top: 18%; left: -15%; }
+        #noah-death-screen::after { right: -15%; bottom: 18%; }
 
         #noah-death-screen.visible {
             display: flex;
+            animation: noah-death-fade-in 0.45s ease both;
+        }
+
+        #noah-death-card {
+            position: relative;
+            z-index: 1;
+            width: min(620px, 100%);
+            padding: clamp(26px, 5vw, 48px);
+            text-align: center;
+            background: linear-gradient(145deg, #111b2beF, #080d17f5);
+            border: 1px solid #ff536044;
+            box-shadow: 0 25px 100px #000b, 0 0 65px #ff263c16;
+            clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+            animation: noah-death-card-in 0.55s cubic-bezier(.16,1,.3,1) both;
+        }
+
+        #noah-death-brand {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 34px;
+            color: #a9bdd2;
+            font-size: 10px;
+            font-weight: 900;
+            letter-spacing: 5px;
+        }
+
+        #noah-death-brand-mark {
+            width: 8px;
+            height: 8px;
+            background: #ff4057;
+            box-shadow: 0 0 15px #ff4057;
+            transform: rotate(45deg);
+        }
+
+        #noah-death-kicker {
+            margin-bottom: 12px;
+            color: #ff6576;
+            font-size: 10px;
+            font-weight: 900;
+            letter-spacing: 6px;
         }
 
         #noah-death-title {
-            margin: 0 0 12px;
-            color: #ff354f;
-            font-size: clamp(48px, 9vw, 100px);
+            margin: 0;
+            color: #fff;
+            font-size: clamp(48px, 10vw, 88px);
+            line-height: 0.95;
             font-weight: 1000;
-            letter-spacing: 7px;
+            letter-spacing: clamp(2px, 0.8vw, 8px);
             text-align: center;
-            text-shadow: 0 0 35px #ff263c88;
+            text-shadow: 0 0 35px #ff263c55;
         }
+
+        #noah-death-title span { color: #ff4057; }
 
         #noah-death-subtitle {
-            margin-bottom: 42px;
-            color: #b7c8dc;
-            font-size: 12px;
-            letter-spacing: 5px;
+            margin: 18px 0 32px;
+            color: #9eb0c5;
+            font-size: 11px;
+            line-height: 1.7;
+            letter-spacing: 3px;
             text-align: center;
         }
 
+        #noah-death-stats {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            margin: 0 0 30px;
+            border-top: 1px solid #ffffff18;
+            border-bottom: 1px solid #ffffff18;
+        }
+
+        .noah-death-stat {
+            min-width: 0;
+            padding: 18px 8px;
+        }
+
+        .noah-death-stat + .noah-death-stat {
+            border-left: 1px solid #ffffff18;
+        }
+
+        .noah-death-stat-label {
+            display: block;
+            margin-bottom: 9px;
+            color: #71869e;
+            font-size: 8px;
+            font-weight: 900;
+            letter-spacing: 2px;
+        }
+
+        .noah-death-stat-value {
+            display: block;
+            overflow: hidden;
+            color: #f2f7ff;
+            font-size: clamp(14px, 2.5vw, 19px);
+            font-weight: 900;
+            letter-spacing: 1px;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        #noah-death-stat-health { color: #ff6478; }
+
         #noah-back-lobby {
-            min-width: 260px;
-            padding: 20px 30px;
+            width: min(100%, 360px);
+            min-height: 58px;
+            padding: 17px 24px;
             color: white;
-            background: linear-gradient(100deg, #1267ad, #168cff);
-            border: 1px solid #35d9ff;
-            box-shadow: 0 0 30px #168cff55;
+            background: linear-gradient(100deg, #b51f39, #ed354e);
+            border: 1px solid #ff7180;
+            box-shadow: 0 8px 30px #ed354e33;
             cursor: pointer;
-            font-size: 13px;
+            font-size: 11px;
             font-weight: 900;
             letter-spacing: 3px;
-            transition: 0.2s;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
         }
 
         #noah-back-lobby:hover {
-            background: linear-gradient(100deg, #168cff, #35d9ff);
-            box-shadow: 0 0 45px #168cff99;
+            filter: brightness(1.15);
+            box-shadow: 0 10px 38px #ed354e66;
             transform: translateY(-3px);
+        }
+
+        #noah-back-lobby:active { transform: translateY(0); }
+
+        #noah-death-footer {
+            margin-top: 22px;
+            color: #53677d;
+            font-size: 8px;
+            font-weight: 700;
+            letter-spacing: 3px;
+        }
+
+        @keyframes noah-death-fade-in {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @keyframes noah-death-card-in {
+            from { opacity: 0; transform: translateY(22px) scale(0.97); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        @media (max-width: 600px) {
+            #noah-health-container {
+                left: 12px;
+                bottom: 18px;
+                width: 190px;
+            }
+
+            #noah-death-stats { grid-template-columns: 1fr; }
+            .noah-death-stat { padding: 12px 8px; }
+            .noah-death-stat + .noah-death-stat {
+                border-left: 0;
+                border-top: 1px solid #ffffff18;
+            }
+            #noah-death-brand { margin-bottom: 25px; }
+            #noah-death-subtitle { margin-bottom: 22px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #noah-death-screen.visible,
+            #noah-death-card { animation: none; }
         }
 
         @media (max-width: 600px) {
@@ -292,9 +438,37 @@ export function startGame(session) {
     deathScreen.id = 'noah-death-screen';
 
     deathScreen.innerHTML = `
-        <h1 id="noah-death-title">YOU ARE DEAD</h1>
-        <div id="noah-death-subtitle">YOU HAVE BEEN ELIMINATED</div>
-        <button id="noah-back-lobby">BACK TO THE LOBBY</button>
+        <div id="noah-death-card">
+            <div id="noah-death-brand">
+                <span id="noah-death-brand-mark"></span>
+                <span>OPEN FRONTIER</span>
+            </div>
+
+            <div id="noah-death-kicker">MATCH OVER</div>
+            <h1 id="noah-death-title">ELIMIN<span>ATED</span></h1>
+            <div id="noah-death-subtitle">
+                YOU HAVE BEEN ELIMINATED<br>
+                BETTER LUCK NEXT TIME.
+            </div>
+
+            <div id="noah-death-stats">
+                <div class="noah-death-stat">
+                    <span class="noah-death-stat-label">SURVIVAL TIME</span>
+                    <span class="noah-death-stat-value" id="noah-death-time">00:00</span>
+                </div>
+                <div class="noah-death-stat">
+                    <span class="noah-death-stat-label">ROOM</span>
+                    <span class="noah-death-stat-value" id="noah-death-room">---</span>
+                </div>
+                <div class="noah-death-stat">
+                    <span class="noah-death-stat-label">FINAL HEALTH</span>
+                    <span class="noah-death-stat-value" id="noah-death-stat-health">0 HP</span>
+                </div>
+            </div>
+
+            <button id="noah-back-lobby">RETURN TO LOBBY</button>
+            <div id="noah-death-footer">OPEN FRONTIER • SEE YOU NEXT MATCH</div>
+        </div>
     `;
 
     document.body.appendChild(deathScreen);
@@ -308,6 +482,20 @@ export function startGame(session) {
         for (const key in keys) {
             keys[key] = false;
         }
+
+        const elapsedSeconds = Math.max(
+            0,
+            Math.floor((performance.now() - matchStartedAt) / 1000)
+        );
+        const minutes = String(Math.floor(elapsedSeconds / 60)).padStart(2, '0');
+        const seconds = String(elapsedSeconds % 60).padStart(2, '0');
+
+        document.getElementById('noah-death-time').textContent =
+            `${minutes}:${seconds}`;
+        document.getElementById('noah-death-room').textContent =
+            currentRoomId || 'SOLO';
+        document.getElementById('noah-death-stat-health').textContent =
+            `${Math.round(health)} HP`;
 
         deathScreen.classList.add('visible');
 
@@ -945,7 +1133,7 @@ export function startGame(session) {
 
         mapDirection.textContent =
             directions[Math.round(angle / 45) % 8];
-    }
+    }    }
 
     // PAUSE MENU
     const pauseStyle = document.createElement('style');

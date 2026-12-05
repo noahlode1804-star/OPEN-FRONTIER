@@ -1,7 +1,7 @@
 
 {
   "name": "open-frontier",
-  "version": "1.0.14",
+  "version": "1.0.21",
   "description": "OPEN FRONTIER",
   "main": "tab.cjs",
   "scripts": {

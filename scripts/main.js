@@ -1133,7 +1133,7 @@ export function startGame(session) {
 
         mapDirection.textContent =
             directions[Math.round(angle / 45) % 8];
-    }    }
+    }
 
     // PAUSE MENU
     const pauseStyle = document.createElement('style');
